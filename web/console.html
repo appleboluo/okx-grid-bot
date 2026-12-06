@@ -1,0 +1,1239 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OKX 网格量化终端</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+:root{
+  --bg:#090d13; --bg2:#0b1017; --panel:#0e131b; --panel2:#121923; --line:#1b2431; --line2:#263243;
+  --text:#d6dde8; --muted:#7b8799; --dim:#4f5b6d;
+  --cyan:#22d3ee; --green:#2dd4a7; --red:#f43f5e; --amber:#f5a524; --violet:#a78bfa;
+  --mono:"SF Mono","JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);overflow:hidden;
+  font:13px/1.45 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+button{font:inherit;cursor:pointer;color:inherit}
+.m{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.pos{color:var(--green)} .neg{color:var(--red)} .muted{color:var(--muted)} .dim{color:var(--dim)} .warn{color:var(--amber)} .cy{color:var(--cyan)}
+::-webkit-scrollbar{width:8px;height:8px} ::-webkit-scrollbar-thumb{background:#1f2a38;border-radius:4px} ::-webkit-scrollbar-track{background:transparent}
+
+/* ================= 外框 ================= */
+.app{display:grid;grid-template-columns:232px 1fr;grid-template-rows:50px 1fr 26px;height:100vh}
+.top{grid-column:1/3;display:flex;align-items:center;gap:10px;padding:0 12px;background:var(--bg2);border-bottom:1px solid var(--line)}
+.logo{display:flex;align-items:center;gap:10px;min-width:210px;padding-right:6px}
+.logo .mk{width:28px;height:28px;border-radius:6px;background:linear-gradient(140deg,#22d3ee,#0e7490 60%,#134e4a);display:grid;place-items:center;
+  font:700 13px var(--mono);color:#031317;box-shadow:0 0 18px #22d3ee33}
+.logo b{display:block;font:700 14px var(--mono);letter-spacing:.6px;color:#e6f6fb}
+.logo small{display:block;color:var(--muted);font-size:11px;margin-top:-2px}
+.chip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border:1px solid var(--line2);border-radius:5px;background:var(--panel);
+  font:11.5px var(--mono);color:var(--muted);white-space:nowrap}
+.chip .d{width:7px;height:7px;border-radius:50%;background:var(--dim)}
+.chip.ok{color:var(--green)} .chip.ok .d{background:var(--green);box-shadow:0 0 6px var(--green)}
+.chip.busy{color:var(--amber)} .chip.busy .d{background:var(--amber);animation:pulse 1.2s infinite}
+.chip.bad{color:var(--red)} .chip.bad .d{background:var(--red)}
+@keyframes pulse{50%{opacity:.35}}
+.tickbox{display:flex;align-items:baseline;gap:10px;height:28px;line-height:28px;padding:0 12px;border:1px solid var(--line2);border-radius:5px;background:var(--panel);font-family:var(--mono);white-space:nowrap}
+.tickbox .s{color:var(--muted);font-size:11.5px} .tickbox .p{font-size:15px;font-weight:600;color:#fff} .tickbox .c{font-size:12px} .tickbox .hl{font-size:11px;color:var(--dim)}
+.sp{flex:1}
+.tb{height:32px;padding:0 14px;border-radius:5px;border:1px solid var(--line2);background:var(--panel2);font-weight:600;white-space:nowrap}
+.tb:hover{border-color:var(--cyan)}
+.tb.go{background:linear-gradient(180deg,#5ee7f7,#22d3ee);color:#03161b;border-color:#22d3ee}
+.tb.go:hover{filter:brightness(1.08)}
+.tb.panic{background:linear-gradient(180deg,#e11d48,#be123c);border-color:#f43f5e;color:#fff}
+.tb.panic:hover{filter:brightness(1.1)}
+.tb:disabled{opacity:.35;cursor:not-allowed;filter:none}
+.ib{width:32px;height:32px;border-radius:5px;border:1px solid var(--line2);background:var(--panel);display:grid;place-items:center;color:var(--muted)}
+.ib:hover{color:var(--text);border-color:var(--cyan)}
+
+.side{background:var(--bg2);border-right:1px solid var(--line);display:flex;flex-direction:column;overflow:hidden}
+.side .hd{display:flex;justify-content:space-between;padding:14px 14px 8px;font:10.5px var(--mono);letter-spacing:1.2px;color:var(--dim)}
+.side .hd b{color:var(--green);font-weight:500}
+.ws{margin:0 8px 2px;padding:9px 12px;border-radius:6px;cursor:pointer;border:1px solid transparent;position:relative}
+.ws:hover{background:var(--panel)}
+.ws.act{background:linear-gradient(90deg,#0f2530,#0e141c);border-color:#17404d}
+.ws.act::before{content:"";position:absolute;left:-1px;top:8px;bottom:8px;width:2px;background:var(--cyan);border-radius:2px}
+.ws b{display:block;font-size:14px;font-weight:600;color:#e3e9f2}
+.ws small{display:block;font:10.5px var(--mono);color:var(--muted);letter-spacing:.3px;margin-top:1px}
+.ws .bd{position:absolute;right:10px;top:12px;font:10px var(--mono);padding:1px 6px;border-radius:4px;background:#2a1d05;color:var(--amber);display:none}
+.tele{margin-top:auto;border-top:1px solid var(--line);padding:10px 12px 12px;font-family:var(--mono)}
+.tele .t{display:flex;justify-content:space-between;font-size:10.5px;letter-spacing:1px;color:var(--dim);margin-bottom:8px}
+.tele .t b{color:var(--green);font-weight:500}
+.tele .g{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px}
+.tele .g div{font-size:10.5px;color:var(--dim)} .tele .g span{display:block;font-size:12px;color:var(--text)}
+
+main{overflow:auto;padding:12px;background:var(--bg)}
+.page{display:none} .page.act{display:block}
+.foot{grid-column:1/3;display:flex;align-items:center;gap:18px;padding:0 12px;border-top:1px solid var(--line);background:var(--bg2);
+  font:11px var(--mono);color:var(--muted);white-space:nowrap;overflow:hidden}
+.foot .d{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--green);margin-right:5px;vertical-align:1px}
+.foot .d.off{background:var(--dim)} .foot .d.busy{background:var(--amber)}
+
+/* ================= 面板 ================= */
+.grid{display:grid;gap:10px}
+.k6{grid-template-columns:repeat(6,minmax(0,1fr))} .k4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.c2{grid-template-columns:repeat(2,minmax(0,1fr))} .c3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.c21{grid-template-columns:minmax(0,2fr) minmax(0,1fr)} .c12{grid-template-columns:minmax(0,1fr) minmax(0,2fr)} .c32{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}
+.mt{margin-top:10px} .mb{margin-bottom:10px}
+.pn{background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:12px 14px;min-width:0}
+.ph{display:flex;align-items:center;gap:8px;margin:-2px 0 10px}
+.ph h3{margin:0;font-size:14.5px;font-weight:600;color:#e7edf5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ph h3 i{font-style:normal;font-weight:500;color:var(--muted);font-size:12.5px;margin-left:2px}
+.ph .ic{color:var(--cyan);font-size:13px}
+.ph .r{margin-left:auto;font:11px var(--mono);color:var(--muted);display:flex;gap:8px;align-items:center;white-space:nowrap}
+.evp{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:14px}
+.evp h3{margin:0 0 8px;font-size:13.5px;font-weight:600;color:var(--text)}
+.evp .sec{background:var(--bg2);border:1px solid var(--line);border-radius:7px;padding:10px 12px;margin-top:10px;overflow-x:auto;min-width:0}
+.evp table{width:100%;border-collapse:collapse;font-size:12.5px}.evp th{color:var(--muted);font-weight:500;text-align:left;padding:6px;border-bottom:1px solid var(--line2);font-size:11.5px}
+.evp td{padding:7px 6px;border-bottom:1px solid var(--line);color:var(--text);vertical-align:top}.evp .muted{color:var(--muted)}
+.evp .chip{display:inline-flex;align-items:center;height:20px;padding:0 7px;border-radius:4px;font:11px var(--mono);border:1px solid var(--line2);color:var(--muted);background:transparent;margin:1px 2px;white-space:nowrap}
+.evp .chip.ok{color:var(--green);border-color:#134e42;background:#08201b}.evp .chip.warn{color:var(--amber);border-color:#5a3e0b;background:#1f1604}
+.evp .chip.bad{color:var(--red);border-color:#5b1426;background:#22080f}.evp .chip.info{color:var(--cyan);border-color:#0e4a57;background:#061b21}
+.evp button{font:12px inherit;border:1px solid var(--line2);background:var(--panel2);color:var(--text);border-radius:5px;padding:4px 12px;cursor:pointer}
+.evp button:hover{border-color:var(--cyan)}.evp button.on{background:var(--cyan);color:#03161b;border-color:var(--cyan);font-weight:600}.evp button:disabled{opacity:.45;cursor:not-allowed}
+.evp button:focus-visible,.evp a:focus-visible,.evp tr:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+.evp a{color:var(--cyan)}.evp .ev-row{cursor:pointer}.evp .ev-row:hover{background:var(--panel2)}
+.evp .note{font-size:12px;color:var(--muted);line-height:1.6}.evp .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:10px}
+@media(max-width:820px){.evp{padding:12px}.evp td,.evp th{padding:5px 4px;font-size:12px}}
+.ovc{cursor:pointer;transition:border-color .15s,transform .15s;display:flex;flex-direction:column;gap:8px}
+.ovc:hover{border-color:var(--cyan);transform:translateY(-1px)}
+.ovc .hd{display:flex;align-items:center;gap:8px}.ovc .hd b{font:600 15px var(--mono)}.ovc .hd .r{margin-left:auto;text-align:right;font:12px var(--mono)}
+.ovc .pl{font:600 22px var(--mono)}.ovc .kv{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px 10px;font-size:11px;color:var(--dim)}
+.ovc .kv span{display:block;font:12.5px var(--mono);color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ovc .txt{font-size:12px;color:var(--muted);line-height:1.6;border-top:1px dashed var(--line);padding-top:7px}
+.ovc .rng{position:relative;height:6px;border-radius:3px;background:linear-gradient(90deg,rgba(45,212,167,.35),rgba(34,211,238,.15),rgba(244,63,94,.35))}
+.ovc .rng i{position:absolute;top:-3px;width:3px;height:12px;border-radius:2px;background:var(--text)}
+.ovc.idle{opacity:.6}.ovc.alert{border-color:#5b1426}
+.alloc{display:flex;height:22px;border-radius:5px;overflow:hidden;background:var(--bg2);border:1px solid var(--line)}
+.alloc div{height:100%;min-width:2px;cursor:pointer}.alloc div:hover{filter:brightness(1.3)}
+.lg{display:flex;flex-wrap:wrap;gap:6px 14px;font:11.5px var(--mono);color:var(--muted);margin-top:8px}
+.lg i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.ovg{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}
+.tag{display:inline-flex;align-items:center;height:20px;padding:0 7px;border-radius:4px;font:11px var(--mono);border:1px solid var(--line2);color:var(--muted);white-space:nowrap}
+.tag.ok{color:var(--green);border-color:#134e42;background:#08201b} .tag.bad{color:var(--red);border-color:#5b1426;background:#22080f}
+.tag.mid{color:var(--amber);border-color:#5a3e0b;background:#1f1604} .tag.cy{color:var(--cyan);border-color:#0e4a57;background:#061b21}
+.kp{position:relative;padding:12px 14px;min-height:92px}
+.kp .l{font:11px var(--mono);color:var(--muted);letter-spacing:.3px;padding-right:44px;line-height:1.3}
+.kp .v{font:600 25px var(--mono);font-variant-numeric:tabular-nums;margin-top:6px;letter-spacing:-.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kp .v small{font-size:12px;font-weight:500;color:var(--muted);margin-left:4px;letter-spacing:0}
+.kp .s{font:11px var(--mono);color:var(--dim);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kp .ico{position:absolute;right:12px;top:12px;width:32px;height:32px;border-radius:6px;background:var(--panel2);border:1px solid var(--line2);
+  display:grid;place-items:center;color:var(--cyan);font-size:15px}
+.mini{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;background:var(--bg2);border:1px solid var(--line);border-radius:5px;padding:8px 10px;margin-bottom:8px}
+.mini div{font:10.5px var(--mono);color:var(--dim)} .mini span{display:block;font-size:12.5px;color:var(--text);margin-top:2px}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th{font:10.5px var(--mono);color:var(--dim);font-weight:500;text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap;letter-spacing:.3px}
+td{padding:7px 8px;border-bottom:1px solid #141c27;vertical-align:middle}
+td.r,th.r{text-align:right} tr:hover td{background:#101822}
+.btn{height:30px;padding:0 12px;border-radius:5px;border:1px solid var(--line2);background:var(--panel2);font-size:12.5px;white-space:nowrap}
+.btn:hover{border-color:var(--cyan)} .btn.pri{background:var(--cyan);color:#03161b;border-color:var(--cyan);font-weight:600}
+.btn.dg{background:#be123c;border-color:#f43f5e;color:#fff;font-weight:600} .btn:disabled{opacity:.4;cursor:not-allowed}
+.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.empty{padding:26px 16px;text-align:center;color:var(--muted);border:1px dashed var(--line2);border-radius:6px;font-size:12.5px;line-height:1.7}
+.log{background:#05080d;border:1px solid var(--line);border-radius:5px;padding:8px 10px;overflow:auto;font:11.5px/1.55 var(--mono);color:#a9b7cc;white-space:pre-wrap;word-break:break-all}
+.cbox{position:relative;height:260px}
+.bar{height:5px;border-radius:3px;background:#18212d;position:relative;overflow:hidden}
+.bar i{position:absolute;top:0;bottom:0;border-radius:3px}
+.vd{display:flex;gap:14px;align-items:flex-start;padding:14px 16px;border-radius:7px;border:1px solid var(--line2);background:var(--panel)}
+.vd .dot{width:12px;height:12px;border-radius:50%;margin-top:5px;flex:none}
+.vd.good{border-color:#134e42;background:linear-gradient(90deg,#07211b,var(--panel))} .vd.good .dot{background:var(--green);box-shadow:0 0 10px var(--green)}
+.vd.warn{border-color:#5a3e0b;background:linear-gradient(90deg,#1f1604,var(--panel))} .vd.warn .dot{background:var(--amber);box-shadow:0 0 10px var(--amber)}
+.vd.bad{border-color:#5b1426;background:linear-gradient(90deg,#22080f,var(--panel))} .vd.bad .dot{background:var(--red);box-shadow:0 0 10px var(--red)}
+.vd.info .dot{background:var(--muted)}
+.vd h2{margin:0;font-size:17px} .vd p{margin:3px 0 0;color:var(--muted);font-size:12px}
+.it{display:flex;gap:10px;padding:8px 0;border-bottom:1px solid #141c27;font-size:12.5px}
+.it:last-child{border-bottom:none}
+.it .lv{flex:none;width:8px;height:8px;border-radius:50%;margin-top:6px}
+.lv.good{background:var(--green)} .lv.warn{background:var(--amber)} .lv.bad{background:var(--red)} .lv.info{background:var(--dim)}
+.it .ar{flex:none;width:64px;font:11px var(--mono);color:var(--muted);margin-top:1px}
+.ck{display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid #141c27;font-size:12.5px}
+.ck .x{width:18px;height:18px;border-radius:4px;display:grid;place-items:center;font-size:11px;flex:none}
+.ck .x.y{background:#08201b;color:var(--green);border:1px solid #134e42} .ck .x.n{background:#1a1f28;color:var(--dim);border:1px solid var(--line2)}
+.ck .dt{margin-left:auto;font:11px var(--mono);color:var(--muted);text-align:right}
+.seg{display:inline-flex;border:1px solid var(--line2);border-radius:5px;overflow:hidden}
+.seg button{border:none;background:var(--panel);padding:6px 12px;font-size:12px;color:var(--muted)}
+.seg button.on{background:#0f2b33;color:var(--cyan)}
+label.f{display:block;margin-bottom:10px}
+label.f>span{display:block;font:11px var(--mono);color:var(--muted);margin-bottom:4px}
+label.f small{color:var(--dim);font:10.5px var(--mono)}
+input[type=text],input[type=password],input[type=number]{width:100%;height:32px;background:#070b11;border:1px solid var(--line2);color:var(--text);
+  padding:0 10px;border-radius:5px;font:12.5px var(--mono)}
+input:focus{outline:none;border-color:var(--cyan)}
+.sw{display:flex;align-items:center;gap:10px;cursor:pointer;margin-bottom:10px;flex-wrap:wrap}
+.sw input{width:34px;height:18px;appearance:none;-webkit-appearance:none;background:#18212d;border-radius:9px;position:relative;cursor:pointer;border:1px solid var(--line2);flex:none;margin:0}
+.sw input:checked{background:#0e7490;border-color:#0e7490}
+.sw input::after{content:"";position:absolute;width:12px;height:12px;border-radius:50%;background:#fff;top:2px;left:2px;transition:.15s}
+.sw input:checked::after{left:18px}
+.sw span{font-size:12.5px} .sw small{flex-basis:100%;padding-left:44px;margin-top:-6px;color:var(--dim);font:10.5px var(--mono)}
+.hint{color:var(--muted);font-size:12px;line-height:1.6}
+.modal{position:fixed;inset:0;background:#000a;display:none;place-items:center;z-index:40}
+.modal .box{background:var(--panel);border:1px solid var(--line2);border-radius:9px;padding:18px 20px;width:500px;max-width:94vw;max-height:90vh;overflow:auto;box-shadow:0 20px 60px #000c}
+.modal h3{margin:0 0 10px;font-size:16px}
+.toast{position:fixed;right:16px;bottom:36px;max-width:440px;padding:11px 14px;border-radius:7px;background:#0f1d2b;border:1px solid var(--line2);
+  box-shadow:0 10px 30px #000a;display:none;z-index:50;font-size:12.5px}
+.toast.bad{border-color:#7f1d36;background:#22080f} .toast.ok{border-color:#134e42;background:#07211b}
+.pager{display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-top:8px;font:11px var(--mono);color:var(--muted)}
+.gauge{height:8px;border-radius:4px;background:linear-gradient(90deg,#7f1d36,#18212d 44%,#18212d 56%,#0f5f4f);position:relative;margin:12px 0 5px}
+.gauge .nd{position:absolute;top:-5px;width:3px;height:18px;background:#fff;border-radius:2px;box-shadow:0 0 8px #fff}
+.sch td{font-family:var(--mono);font-size:12px}
+@media(max-width:1280px){.k6{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:1100px){.app{grid-template-columns:64px 1fr} .ws small,.side .hd,.tele,.logo>div,.ws .bd{display:none!important}
+  .ws b{font-size:0} .ws b::first-letter{font-size:15px} .ws{text-align:center;padding:10px 0} .logo{min-width:0}
+  .c21,.c12,.c32,.c3{grid-template-columns:1fr} .hlx{display:none}}
+@media(max-width:820px){.k6,.k4{grid-template-columns:repeat(2,minmax(0,1fr))} .c2{grid-template-columns:1fr} #chipFeed,#chipJob,.tb.go,#btnStop{font-size:0}}
+</style>
+</head>
+<body>
+<div class="app">
+<header class="top">
+  <div class="logo"><div class="mk">▦</div><div><b>OKX GRID QUANT</b><small>永续合约 · 网格量化终端</small></div></div>
+  <span class="chip" id="chipFeed"><span class="d"></span><span>行情连接中</span></span>
+  <select id="symSel" class="chip" style="height:28px;color:var(--text);cursor:pointer" onchange="setSym(this.value)" title="切换币种"></select>
+  <div class="tickbox"><span class="s" id="tickSym">—</span><span class="p" id="tickPx">—</span><span class="c" id="tickChg"></span><span class="hl hlx" id="tickHL"></span></div>
+  <span class="chip" id="chipBot"><span class="d"></span><span>交易未运行</span></span>
+  <span class="chip" id="chipJob" style="display:none"><span class="d"></span><span></span></span>
+  <div class="sp"></div>
+  <button class="tb go" id="btnStart" onclick="openStart()">▶ 启动交易</button>
+  <button class="tb" id="btnStop" onclick="askStop(false)" style="display:none">■ 停止（保留持仓）</button>
+  <button class="tb panic" id="btnPanic" onclick="askStop(true)" title="撤销所有币种的全部挂单并市价平仓">⊗ 紧急全撤 (Panic)</button>
+  <button class="ib" onclick="go('settings')" title="设置">⚙</button>
+</header>
+
+<aside class="side">
+  <div class="hd"><span>WORKSPACES</span><b id="sideMode">DEMO</b></div>
+  <div class="ws" data-p="overview"><b>交易总览</b><small>All Symbols Board</small></div>
+  <div class="ws" data-p="direction"><b>方向看板</b><small>Direction &amp; Evidence</small></div>
+  <div class="ws" data-p="events"><b>金融事件</b><small>Macro &amp; Policy Events</small></div>
+  <div class="ws" data-p="symbols"><b>币种管理与组合</b><small>Symbols &amp; Portfolio</small></div>
+  <div class="ws act" data-p="monitor"><b>实时监控台</b><small>Live Monitor &amp; Grid</small></div>
+  <div class="ws" data-p="verdict"><b>研究与综合判断</b><small>Research &amp; Verdict</small></div>
+  <div class="ws" data-p="backtest"><b>策略回测</b><small>Backtest · 60D Replay</small><span class="bd" id="bdBacktest">RUN</span></div>
+  <div class="ws" data-p="optimize"><b>参数优化</b><small>3-Gate Walk-Forward</small><span class="bd" id="bdOptimize">RUN</span></div>
+  <div class="ws" data-p="factors"><b>多因子实验室</b><small>9-Factor Lab &amp; ML</small><span class="bd" id="bdSentiment">RUN</span></div>
+  <div class="ws" data-p="learn"><b>学习中心</b><small>Self-Learning Loop</small></div>
+  <div class="ws" data-p="settings"><b>设置与密钥</b><small>Keys · Params · Schedule</small></div>
+  <div class="tele">
+    <div class="t"><span>ENGINE TELEMETRY</span><b id="teleOk">OK</b></div>
+    <div class="g">
+      <div>行情延迟<span id="tLat">—</span></div><div>运行时长<span id="tUp">—</span></div>
+      <div>内存<span id="tMem">—</span></div><div>CPU 负载<span id="tLoad">—</span></div>
+      <div>因子数据<span id="tData">—</span></div><div>自动研究<span id="tAuto">—</span></div>
+    </div>
+  </div>
+</aside>
+
+<main>
+<section class="page act" id="p-monitor">
+  <div class="pn mb" id="monPf" style="padding:8px 14px"></div>
+  <div class="grid k6" id="monKpi"></div>
+  <div class="grid c21 mt">
+    <div class="pn"><div class="ph"><span class="ic">〽</span><h3>实时价格与网格区间 <i>(Price &amp; Grid)</i></h3>
+      <div class="r"><span id="pxNote"></span><span class="seg" id="modeSeg"><button data-m="demo" class="on">模拟盘</button><button data-m="live">实盘</button></span></div></div>
+      <div class="cbox" style="height:280px"><canvas id="cPx"></canvas></div></div>
+    <div class="pn"><div class="ph"><span class="ic">◉</span><h3>综合判断 <i>(Verdict)</i></h3><div class="r"><a class="cy" style="cursor:pointer" onclick="go('verdict')">详情 →</a></div></div>
+      <div id="monVerdict"></div><div id="monSignal" class="mt"></div></div>
+  </div>
+  <div class="grid c2 mt">
+    <div class="pn"><div class="ph"><span class="ic">≋</span><h3>盈亏走势 <i>(PnL vs 真实行情估算)</i></h3><div class="r" id="pnlNote"></div></div>
+      <div class="cbox" id="pnlBox"><canvas id="cPnl"></canvas></div><div id="pnlEmpty" class="empty" style="display:none"></div></div>
+    <div class="pn"><div class="ph"><span class="ic">▤</span><h3>运行日志 <i>(Engine Log)</i></h3><div class="r">LIVE · 每秒刷新</div></div>
+      <div class="log" id="botLog" style="height:260px"></div></div>
+  </div>
+  <div class="pn mt"><div class="ph"><span class="ic">☷</span><h3>每小时记录 <i>(Hourly Journal)</i></h3><div class="r" id="jNote"></div></div><div id="journal"></div></div>
+</section>
+
+<section class="page" id="p-verdict">
+  <div id="vdHead"></div>
+  <div class="grid c32 mt">
+    <div class="pn"><div class="ph"><span class="ic">◎</span><h3>各项判断 <i>(Findings)</i></h3><div class="r">每次研究完成自动刷新</div></div><div id="vdItems"></div></div>
+    <div class="pn"><div class="ph"><span class="ic">✓</span><h3>上实盘前检查清单 <i>(Go-Live Checklist)</i></h3><div class="r" id="ckNote"></div></div><div id="vdCheck"></div>
+      <p class="hint mt">清单全部通过也不代表一定赚钱，只说明「可以用小资金试」。</p></div>
+  </div>
+  <div class="pn mt"><div class="ph"><span class="ic">⟳</span><h3>自动研究计划 <i>(Auto Research Schedule)</i></h3>
+    <div class="r"><label class="sw" style="margin:0"><input type="checkbox" id="autoSw" onchange="setAuto(this.checked)"><span class="m" style="font-size:11px">自动更新</span></label></div></div>
+    <div id="schTable"></div><div class="log mt" id="jobLog" style="height:160px;display:none"></div></div>
+  <div class="grid c2 mt">
+    <div class="pn"><div class="ph"><span class="ic">↗</span><h3>回测收益变化 <i>(Backtest History)</i></h3><div class="r">每次回测记一个点</div></div>
+      <div class="cbox" style="height:200px" id="hBtBox"><canvas id="cHBt"></canvas></div><div class="empty" id="hBtEmpty" style="display:none">回测跑过两次以上后，这里显示收益随时间的变化。</div></div>
+    <div class="pn"><div class="ph"><span class="ic">↗</span><h3>多因子信号质量变化 <i>(Factor IC History)</i></h3><div class="r">IC &gt; 0.05 才算有用</div></div>
+      <div class="cbox" style="height:200px" id="hFcBox"><canvas id="cHFc"></canvas></div><div class="empty" id="hFcEmpty" style="display:none">多因子分析每小时自动跑一次，跑过两次以上后显示。</div></div>
+  </div>
+</section>
+
+<section class="page" id="p-backtest">
+  <div class="row mb"><button class="btn pri" onclick="runJob('backtest')">▶ 立即回测</button><span class="m muted" id="btMeta"></span></div>
+  <div class="pn mb" id="btLogCard" style="display:none"><div class="ph"><h3>运行过程</h3></div><div class="log" id="btLog" style="height:180px"></div></div>
+  <div id="btBody"></div>
+</section>
+<section class="page" id="p-optimize">
+  <div class="row mb"><button class="btn pri" onclick="runJob('optimize')">▶ 立即优化</button><span class="m muted" id="opMeta"></span></div>
+  <div class="pn mb" id="opLogCard" style="display:none"><div class="ph"><h3>运行过程</h3></div><div class="log" id="opLog" style="height:180px"></div></div>
+  <div id="opBody"></div>
+</section>
+<section class="page" id="p-factors">
+  <div class="row mb"><button class="btn pri" onclick="runJob('sentiment')">▶ 立即分析</button><span class="m muted" id="fcMeta"></span></div>
+  <div class="pn mb" id="fcLogCard" style="display:none"><div class="ph"><h3>运行过程</h3></div><div class="log" id="fcLog" style="height:180px"></div></div>
+  <div id="fcBody"></div>
+</section>
+<section class="page" id="p-learn"><div id="lnResearch" class="mb"></div><div id="lnBody"></div></section>
+<section class="page" id="p-events"><div class="evp" id="evBody" aria-live="polite"><div class="note">正在加载…</div></div></section>
+<section class="page" id="p-direction"><div id="dirBody" aria-live="polite"><div class="note">正在加载…</div></div></section>
+<section class="page" id="p-overview">
+  <div id="ovMsg"></div>
+  <div class="grid k6" id="ovKpi"></div>
+  <div class="grid c2 mt">
+    <div class="pn"><div class="ph"><span class="ic">◔</span><h3>持仓占比 <i>(Position Share)</i></h3><div class="r">按持仓价值（USDT，多空都算绝对值）</div></div><div id="ovPos"></div></div>
+    <div class="pn"><div class="ph"><span class="ic">◑</span><h3>资金占用占比 <i>(Max Exposure)</i></h3><div class="r">按网格最坏情况可能的最大持仓</div></div><div id="ovMax"></div></div>
+  </div>
+  <div class="pn mt"><div class="ph"><span class="ic">≋</span><h3>盈亏贡献 <i>(PnL by Symbol)</i></h3><div class="r">本风险周期的策略盈亏（含手续费、资金费）</div></div><div id="ovPnl"></div></div>
+  <div class="row mt mb" style="justify-content:space-between"><b style="font-size:13px">全部币种 <span class="muted m" style="font-size:11px">点卡片进入该币种的实时监控台</span></b><span class="m muted" id="ovTime" style="font-size:11px"></span></div>
+  <div class="ovg" id="ovCards"></div>
+</section>
+<section class="page" id="p-symbols">
+  <div id="pfMsg"></div>
+  <div class="grid k4" id="pfKpi"></div>
+  <div class="grid c32 mt">
+    <div class="pn"><div class="ph"><span class="ic">＋</span><h3>添加币种 <i>(Add Symbol)</i></h3><div class="r" id="instNote"></div></div>
+      <div class="row"><input type="text" id="symAdd" list="instList" placeholder="输入币种，例如 ETH、DOGE、SOL" style="flex:1;min-width:200px" onkeydown="if(event.key==='Enter')addSym()">
+        <button class="btn pri" onclick="addSym()">添加</button></div><datalist id="instList"></datalist>
+      <p class="hint">按 24 小时成交额排序的欧易 USDT 永续合约。添加后自动开始研究：多因子 → 回测 → 参数优化，每个币种各自一份。</p>
+      <div class="row" id="hotSyms" style="gap:6px"></div></div>
+    <div class="pn"><div class="ph"><span class="ic">⚖</span><h3>组合设置 <i>(Portfolio)</i></h3></div><div id="pfForm"></div></div>
+  </div>
+  <div class="pn mt"><div class="ph"><span class="ic">☷</span><h3>币种列表 <i>(Symbols)</i></h3><div class="r">点币种名切换查看 · 综合判断合格且开了自动选币，会自动开始模拟盘</div></div>
+    <div id="symTable" style="overflow:auto"></div></div>
+</section>
+<section class="page" id="p-settings">
+  <div class="grid c3">
+    <div class="pn"><div class="ph"><span class="ic">⚿</span><h3>模拟盘 API 密钥 <i>(Demo)</i></h3><div class="r" id="kDemoSt"></div></div>
+      <p class="hint" style="margin-top:-4px">欧易 App → 切换到「模拟交易」→ API → 创建。权限<b>只勾选「交易」</b>，不要开「提现」。</p><div id="kDemo"></div></div>
+    <div class="pn"><div class="ph"><span class="ic">⚿</span><h3>实盘 API 密钥 <i>(Live)</i></h3><div class="r" id="kLiveSt"></div></div>
+      <p class="hint" style="margin-top:-4px"><b class="warn">真钱账户。</b>权限只勾选「交易」，<b>绝对不要开「提现」</b>，建议绑定本机 IP。</p><div id="kLive"></div></div>
+    <div class="pn"><div class="ph"><span class="ic">⟳</span><h3>自动研究 <i>(Schedule)</i></h3></div><div id="prefForm"></div>
+      <p class="hint">服务端按这些间隔自动重算（只下载新增数据），每次跑完立即更新界面和「综合判断」。
+        因子数据本身每小时才更新一次、K 线 5 分钟一根，再快也拿不到新信息。</p></div>
+  </div>
+  <div class="pn mt"><div class="ph"><span class="ic">☰</span><h3>策略参数 <i>(Strategy Params → config.yaml)</i></h3><div class="r">保存时保留 config.yaml 里的中文注释</div></div>
+    <div class="mb" id="ovWarn" style="display:none"></div><div class="grid c3" id="setForm"></div>
+    <div class="row mt"><button class="btn pri" onclick="saveSettings()">保存参数</button>
+      <span class="hint">高级参数（手续费、风控细节、因子权重等）请直接编辑 config.yaml，每项都有中文说明。</span></div></div>
+  <p class="hint mt">密钥只保存在这台电脑的 config.yaml 里（只有你的账户能读），页面上不再显示完整内容。不要把密钥发给任何人，包括 AI 助手。</p>
+</section>
+</main>
+<footer class="foot" id="foot"></footer>
+</div>
+
+<div class="modal" id="modal"><div class="box" role="dialog" aria-modal="true" aria-labelledby="mTitle"><h3 id="mTitle"></h3><div class="hint" id="mBody" style="font-size:13px"></div>
+  <div class="row mt" style="justify-content:flex-end"><button class="btn" onclick="closeModal()">取消</button><button class="btn pri" id="mOk">确定</button></div></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+const TOKEN="__TOKEN__";
+const $=id=>document.getElementById(id);
+let SYM0="";try{SYM0=localStorage.getItem("sym")||"";}catch(e){}
+const S={st:null,page:"monitor",mode:"demo",logs:{},charts:{},px:[],tradePage:0,assess:null,sym:SYM0};
+
+// ================================================================ 工具
+async function api(path,body){
+  // 多币种：自动带上当前选中的币种
+  if(S.sym&&!/[?&]symbol=/.test(path)&&!/\/api\/(symbols|instruments|portfolio|overview|events)/.test(path)){
+    if(body===undefined)path+=(path.includes("?")?"&":"?")+"symbol="+encodeURIComponent(S.sym);
+    else if(!body.symbol)body=Object.assign({symbol:S.sym},body);}
+  const o={headers:{"X-Token":TOKEN}};
+  if(body!==undefined){o.method="POST";o.headers["Content-Type"]="application/json";o.body=JSON.stringify(body);}
+  const r=await fetch(path,o);const j=await r.json().catch(()=>({error:"服务没有响应"}));
+  if(r.status===403){let n=0;try{n=+sessionStorage.getItem("rl")||0;sessionStorage.setItem("rl",n+1);}catch(e){}if(n<3)location.reload();throw new Error("控制台已重启，请刷新");}
+  try{sessionStorage.setItem("rl",0);}catch(e){}
+  if(!r.ok)throw new Error(j.error||("HTTP "+r.status));return j;
+}
+function toast(m,k){const t=$("toast");t.textContent=m;t.className="toast "+(k||"");t.style.display="block";clearTimeout(t._h);t._h=setTimeout(()=>t.style.display="none",k==="bad"?8000:4500);}
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const fx=(v,d=2)=>v==null||isNaN(v)?"—":Number(v).toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d});
+const sg=(v,d=2,u="")=>v==null||isNaN(v)?"—":(v>0?"+":"")+fx(v,d)+u;
+const cl=v=>v==null?"":v>0?"pos":v<0?"neg":"";
+const pct=(v,d=2)=>`<span class="m ${cl(v)}">${sg(v,d,"%")}</span>`;
+const p2=n=>String(n).padStart(2,"0");
+const tstr=(ms,y)=>{if(!ms)return"—";const d=new Date(ms);return(y?d.getFullYear()+"-":"")+p2(d.getMonth()+1)+"-"+p2(d.getDate())+" "+p2(d.getHours())+":"+p2(d.getMinutes());};
+const hm=ms=>{const d=new Date(ms);return p2(d.getHours())+":"+p2(d.getMinutes());};
+const ago=s=>{if(!s)return"—";const d=Date.now()/1000-s;if(d<60)return"刚刚";if(d<3600)return Math.floor(d/60)+" 分钟前";if(d<86400)return(d/3600).toFixed(1)+" 小时前";return(d/86400).toFixed(1)+" 天前";};
+const until=s=>{if(!s)return"—";const d=s-Date.now()/1000;if(d<=60)return"即将";if(d<3600)return Math.ceil(d/60)+" 分钟后";if(d<86400)return(d/3600).toFixed(1)+" 小时后";return(d/86400).toFixed(1)+" 天后";};
+const dur=s=>{if(!s)return"—";const d=Math.max(0,s);const h=Math.floor(d/3600),m=Math.floor(d%3600/60);return h>=24?`${Math.floor(h/24)}天${h%24}时`:h?`${h}时${m}分`:`${m}分`;};
+const kp=(l,v,s,ico,c)=>`<div class="pn kp"><div class="l">${l}</div><div class="v ${c||""}">${v}</div><div class="s">${s||"&nbsp;"}</div>${ico?`<div class="ico">${ico}</div>`:""}</div>`;
+const MCN={demo:"模拟盘",live:"实盘"};
+const LVC={good:"var(--green)",warn:"var(--amber)",bad:"var(--red)",info:"var(--muted)"};
+function confirmBox(title,body,ok,danger,check){
+  return new Promise(res=>{$("mTitle").textContent=title;$("mBody").innerHTML=body;const b=$("mOk");b.textContent=ok||"确定";b.className="btn "+(danger?"dg":"pri");
+    $("modal").style.display="grid";b.onclick=()=>{if(check&&!check())return;$("modal").style.display="none";$("modal")._r=null;res(true);};$("modal")._r=res;});
+}
+function closeModal(){$("modal").style.display="none";if($("modal")._r){$("modal")._r(false);$("modal")._r=null;}}
+const G={grid:"#16202c",tick:"#5d6a7d",font:{size:10,family:"SF Mono, Menlo, monospace"}};
+function chart(id,labels,sets,opt){
+  if(typeof Chart==="undefined"||!$(id))return;
+  if(S.charts[id])S.charts[id].destroy();
+  S.charts[id]=new Chart($(id),{type:"line",data:{labels,datasets:sets.map(s=>Object.assign({borderWidth:1.6,pointRadius:0,tension:.2,fill:false},s))},
+    options:Object.assign({responsive:true,maintainAspectRatio:false,animation:false,interaction:{mode:"index",intersect:false},
+      plugins:{legend:{labels:{color:"#93a0b4",boxWidth:10,font:{size:11,family:"SF Mono, Menlo, monospace"}}},
+        tooltip:{backgroundColor:"#0b121b",borderColor:"#263243",borderWidth:1}},
+      scales:{x:{ticks:{color:G.tick,maxTicksLimit:7,font:G.font},grid:{color:G.grid}},y:{ticks:{color:G.tick,font:G.font},grid:{color:G.grid}}}},opt||{})});
+}
+const PNAME={"grid.grid_count":"格子数","grid.range_atr_mult":"区间宽度（ATR 倍数）","trend.enabled":"趋势过滤","trend.adx_threshold":"趋势强度阈值",
+  "sentiment.enabled":"多因子方向判断","sentiment.threshold":"因子阈值","grid.usdt_per_grid":"每格仓位","leverage":"杠杆"};
+const pv=v=>typeof v==="boolean"?(v?"开":"关"):v;
+const every=h=>h<1?`${Math.round(h*60)} 分钟`:`${+h.toFixed(1)} 小时`;
+
+// ================================================================ 导航
+document.querySelectorAll(".ws").forEach(w=>{w.onclick=()=>go(w.dataset.p);w.title=w.querySelector("b").textContent;});
+window.addEventListener("hashchange",()=>{const h=location.hash.slice(1);if(h&&h!==S.page&&$("p-"+h))go(h);});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&$("modal").style.display==="grid")closeModal();});
+document.querySelectorAll("#modeSeg button").forEach(b=>b.onclick=()=>{S.mode=b.dataset.m;S.modePinned=true;syncMode();loadMonitor();});
+function syncMode(){document.querySelectorAll("#modeSeg button").forEach(b=>b.classList.toggle("on",b.dataset.m===S.mode));
+  $("sideMode").textContent=S.mode==="live"?"LIVE":"DEMO";$("sideMode").style.color=S.mode==="live"?"var(--red)":"var(--green)";
+  attachLog("bot_"+S.mode,"botLog",true);}
+function go(p){S.page=p;document.querySelectorAll(".ws").forEach(w=>w.classList.toggle("act",w.dataset.p===p));
+  document.querySelectorAll(".page").forEach(s=>s.classList.toggle("act",s.id==="p-"+p));load(p);location.hash=p;}
+function load(p){({direction:loadDirection,events:loadEvents,overview:loadOverview,symbols:loadSymbols,monitor:loadMonitor,verdict:loadVerdict,backtest:()=>loadResult("backtest"),optimize:()=>loadResult("optimize"),
+  factors:()=>loadResult("factors"),learn:()=>{loadResearch();loadLearn();},settings:loadSettings}[p]||(()=>{}))();}
+
+// ================================================================ 全局轮询（2 秒）
+async function poll(){
+  try{const st=await api("/api/state");const prev=S.st;S.st=st;
+    if(st.active&&!S.modePinned&&S.mode!==st.active){S.mode=st.active;syncMode();}
+    header(st);
+    const r=st.research,pr=prev&&prev.research;
+    if(pr&&pr.running&&r&&r.started===pr.started&&!r.running){const ok=r.code===0;
+      toast(`${r.name}${r.auto?"（自动）":""}${ok?"已更新，综合判断已刷新":"出错了，看运行过程里的提示"}`,ok?"ok":"bad");S.assess=null;load(S.page);}
+    if(st.ticker&&st.ticker.ok){S.px.push([Date.now(),st.ticker.last]);if(S.px.length>5000)S.px.shift();}
+    if(S.page==="monitor"){renderMonKpi();drawPx();}
+  }catch(e){$("chipFeed").className="chip bad";$("chipFeed").lastElementChild.textContent="控制台已断开";}
+}
+function setSym(sym){if(!sym||sym===S.sym)return;S.sym=sym;try{localStorage.setItem("sym",sym);}catch(e){}
+  S.px=[];S.pxLoaded=false;S.assess=null;S.modePinned=false;Object.keys(S.logs).forEach(k=>delete S.logs[k]);
+  Object.values(S.charts).forEach(c=>c.destroy());S.charts={};poll().then(()=>load(S.page));}
+function header(st){
+  if(!S.sym||!st.symbols.includes(S.sym)){S.sym=st.symbol;}
+  const sel=$("symSel");if(sel.dataset.v!==st.symbols.join()){sel.innerHTML=st.symbols.map(x=>`<option value="${esc(x)}">${esc(x.replace("-USDT-SWAP",""))}</option>`).join("");sel.dataset.v=st.symbols.join();}
+  sel.value=S.sym;
+  const t=st.ticker||{};
+  $("tickSym").textContent=st.symbol;
+  document.querySelector(".logo small").textContent=st.server?"云服务器 · 7×24 运行（关掉客户端不影响）":"本机运行 · 永续合约网格量化终端";
+  if(t.ok){$("tickPx").textContent=fx(t.last,t.last>100?1:4);const c=(t.last/t.open24h-1)*100;$("tickChg").innerHTML=`<span class="${cl(c)}">${sg(c,2,"%")}</span>`;
+    $("tickHL").textContent=`H ${fx(t.high24h,1)}  L ${fx(t.low24h,1)}`;$("chipFeed").className="chip ok";$("chipFeed").lastElementChild.textContent=`OKX 行情 ${t.latency_ms}ms`;}
+  else{$("chipFeed").className="chip bad";$("chipFeed").lastElementChild.textContent="行情连接失败";}
+  const a=st.active,s=a?(st.bots[a].status||{}):{},cb=$("chipBot");
+  if(a){const cn={starting:"启动中",running:"运行中",stopping:"停止中"}[s.state]||"运行中";
+    cb.className="chip "+(s.state==="running"?"ok":"busy");cb.lastElementChild.textContent=`${MCN[a]} ${cn}${s.state==="running"&&s.started?" · "+dur(st.now-s.started):""}`;
+    cb.style.borderColor=a==="live"?"#7f1d36":"";}
+  else{cb.className="chip";cb.lastElementChild.textContent="交易未运行";cb.style.borderColor="";}
+  $("btnStart").style.display=a?"none":"";$("btnStop").style.display=a?"":"none";$("btnPanic").disabled=!(st.running||[]).length;
+  $("btnPanic").title=`撤销所有币种的全部挂单并市价平仓（当前 ${(st.running||[]).length} 个交易在运行）`;
+  const r=st.research,cj=$("chipJob");
+  if(r&&r.running){cj.style.display="";cj.className="chip busy";cj.lastElementChild.textContent=`${r.name}${r.auto?"（自动）":""}运行中`;}else cj.style.display="none";
+  [["backtest","bdBacktest"],["optimize","bdOptimize"],["sentiment","bdSentiment"]].forEach(([k,bd])=>$(bd).style.display=r&&r.running&&r.cmd===k?"block":"none");
+  const T=st.telemetry;
+  $("tLat").textContent=t.latency_ms!=null?t.latency_ms+" ms":"—";$("tUp").textContent=dur(T.uptime);
+  $("tMem").textContent=T.rss_mb!=null?fx(T.rss_mb,0)+" MB":"—";$("tLoad").textContent=T.load!=null?fx(T.load,2)+" / "+T.cpus:"—";
+  $("tData").textContent=fx(T.data_mb,2)+" MB";$("tAuto").textContent=st.prefs.auto?"开启":"关闭";$("tAuto").className=st.prefs.auto?"pos":"muted";
+  $("teleOk").textContent=t.ok?"OK":"OFFLINE";$("teleOk").style.color=t.ok?"var(--green)":"var(--red)";
+  const nx=Object.entries(st.schedule).filter(([k,v])=>v.next!=null).map(([k,v])=>`${{sentiment:"多因子",backtest:"回测",optimize:"优化",research:"研究"}[k]||k} ${until(v.next)}`).join(" · ");
+  const now=new Date();
+  $("foot").innerHTML=`<span><span class="d ${t.ok?"":"off"}"></span>OKX 公共行情 ${t.ok?"OK "+t.latency_ms+"ms":"离线"}</span>
+    <span><span class="d ${a?"":"off"}"></span>${a?MCN[a]+"运行中":"交易未运行"}</span>
+    <span><span class="d ${r&&r.running?"busy":st.prefs.auto?"":"off"}"></span>自动研究：${st.prefs.auto?(r&&r.running?r.name+"运行中":"下次 "+nx):"已关闭"}</span>
+    <span class="sp"></span><span>127.0.0.1:${T.port} · 仅本机</span><span>${now.getFullYear()}-${p2(now.getMonth()+1)}-${p2(now.getDate())} ${p2(now.getHours())}:${p2(now.getMinutes())}:${p2(now.getSeconds())}</span>`;
+}
+
+// ================================================================ 日志
+function attachLog(name,el,keep){if(keep&&S.logs[el]&&S.logs[el].name===name)return;S.logs[el]={name,pos:0};if($(el))$(el).textContent="";}
+async function pollLogs(){
+  for(const[el,L]of Object.entries(S.logs)){const n=$(el);if(!n||!n.offsetParent)continue;
+    try{const r=await api(`/api/log?name=${L.name}&since=${L.pos}`);if(r.pos<L.pos)n.textContent="";
+      if(r.text){if(n.dataset.ph){n.textContent="";delete n.dataset.ph;}const bt=n.scrollHeight-n.scrollTop-n.clientHeight<40;
+        n.textContent=(n.textContent+r.text).slice(-60000);if(bt)n.scrollTop=n.scrollHeight;}
+      else if(!n.textContent&&el==="botLog"){n.textContent=`${MCN[S.mode]}还没有运行过。点右上角「启动交易」开始。`;n.dataset.ph=1;}
+      L.pos=r.pos;}catch(e){}}
+}
+
+// ================================================================ 启动 / 停止
+async function openStart(){
+  const st=S.st;let mode="demo";const as=await api("/api/assess").catch(()=>null);
+  const ck=as?as.checklist.map(c=>`<div class="ck" style="padding:4px 0"><span class="x ${c.ok?"y":"n"}">${c.ok?"✓":"✗"}</span>${esc(c.name)}<span class="dt">${esc(c.detail)}</span></div>`).join(""):"";
+  const rv=m=>{const s=(st.bots[m]&&st.bots[m].status)||{};return s.state==="needs_review"?s:null;};
+  const cyc=m=>rv(m)?`<div class="vd warn mb" style="padding:10px 12px"><div class="dot"></div><div><b>上次${MCN[m]}停在「需要核对」：</b><p>${esc(rv(m).review||"")}</p>
+      <p>请先到欧易 App 核对 ${esc(st.symbol)} 的挂单和持仓。确认无误后勾选下面一项再启动。</p>
+      <label style="display:flex;gap:6px;align-items:flex-start;margin-top:6px"><input type="checkbox" id="newCycle"><span>开始新的风险周期：账本从当前持仓重新算起，之前的亏损不再占用止损额度</span></label></div></div>`:"";
+  const body=()=>`<div class="seg mb"><button data-m="demo" class="${mode==="demo"?"on":""}">模拟盘（不花真钱）</button><button data-m="live" class="${mode==="live"?"on":""}">实盘（真金白银）</button></div>
+    ${cyc(mode)}${mode==="demo"?`<div>在<b>欧易模拟交易</b>里按 config.yaml 当前参数运行网格。${st.keys.demo.set?"":'<br><span class="neg">还没有填写模拟盘密钥，请先到「设置与密钥」填写。</span>'}</div>
+      <ul class="hint" style="padding-left:18px;margin:8px 0 0"><li>启动时撤销 ${esc(st.symbol)} 上所有挂单，持仓调整到网格初始仓位</li><li>程序独立运行，关掉客户端也不会停，要停请点「停止」</li><li>运行中每小时采集数据，定期自动重新优化（通过三关才采用）</li></ul>`
+    :`<div class="vd bad" style="padding:10px 12px"><div class="dot"></div><div><b>会用真实资金在 ${esc(st.symbol)} 下单，可能亏损。</b><p>上实盘前检查清单通过 ${as?as.passed:"?"} / ${as?as.total:"?"} 项${as&&as.passed<as.total?"，建议先让清单全部通过":""}</p></div></div>
+      <ul class="hint" style="padding-left:18px;margin:8px 0 0"><li>启动时会<b>撤销实盘账户 ${esc(st.symbol)} 上所有现有挂单</b>（包括你手动挂的）</li>
+        <li>会用市价单把该品种<b>现有持仓调整到网格需要的初始仓位</b></li>
+        <li>程序独立运行，关掉客户端也不会停；风控以本策略自己的盈亏为准（最大亏损见设置）</li></ul>
+      <div class="mt" style="font-size:12px">${ck}</div>${st.keys.live.set?"":'<p class="neg">还没有填写实盘密钥。</p>'}
+      <label class="f mt"><span>确定要上实盘，请输入「我确认」</span><input type="text" id="liveOk" autocomplete="off"></label>`}`;
+  let newCycle=false;
+  const p=confirmBox("启动交易",body(),"启动模拟盘",false,()=>{if(mode==="live"&&($("liveOk")||{}).value!=="我确认"){toast("请输入「我确认」三个字","bad");return false;}
+    newCycle=!!($("newCycle")||{}).checked;if(rv(mode)&&!newCycle){toast("请先核对，并勾选「开始新的风险周期」","bad");return false;}return true;});
+  const bind=()=>document.querySelectorAll("#mBody .seg button").forEach(b=>b.onclick=()=>{mode=b.dataset.m;$("mBody").innerHTML=body();bind();
+    $("mOk").textContent=mode==="live"?"启动实盘":"启动模拟盘";$("mOk").className="btn "+(mode==="live"?"dg":"pri");});
+  bind();
+  if(!await p)return;
+  try{await api("/api/bot/start",{mode,confirm:mode==="live"?"我确认":"",new_cycle:newCycle});toast(`正在启动${MCN[mode]}…约半分钟`,"ok");S.mode=mode;S.modePinned=false;syncMode();go("monitor");}
+  catch(e){toast(e.message,"bad");if(/密钥/.test(e.message))go("settings");}
+}
+async function askStop(close){
+  if(close){                                     // 紧急全撤：所有币种、所有交易
+    const n=(S.st.running||[]).length;if(!n){toast("现在没有任何交易在运行");return;}
+    if(!await confirmBox(`紧急全撤：全部 ${n} 个交易`,`撤销<b>所有币种</b>的全部挂单，并<b>按市价平掉全部持仓</b>，然后全部停止：<br>${(S.st.running||[]).map(r=>`${esc(r.symbol)}（${MCN[r.mode]}）`).join("、")}`,"全部撤单并平仓",true))return;
+    try{const r=await api("/api/bot/stop_all",{close:true});toast(r.msg,"ok");}catch(e){toast(e.message,"bad");}return;}
+  const a=S.st&&S.st.active;if(!a)return;
+  S._keep=false;
+  if(!await confirmBox(`停止 ${esc(S.sym)} 的${MCN[a]}`,`撤销 ${esc(S.sym)} 的全部挂单，<b>保留当前持仓</b>，然后停止。之后可以在欧易 App 里自己处理持仓。<label style="display:block;margin-top:10px;font-size:12.5px"><input type="checkbox" onchange="S._keep=this.checked"> 维护停止：<b>保留风险周期</b>（盈亏和止损额度接着算；用于升级 / 回滚，之后再启动会接着这个周期）</label>`,"停止"))return;
+  try{await api("/api/bot/stop",{mode:a,close:false,keep_cycle:!!S._keep});toast("已发送停止指令，几秒内撤单并退出","ok");}catch(e){toast(e.message,"bad");}
+}
+
+// ================================================================ 实时监控台
+function renderPf(st){
+  const r=st.running||[];const tot=m=>r.filter(x=>x.mode===m).reduce((a,x)=>a+(x.pnl||0),0);
+  $("monPf").innerHTML=`<div class="row" style="gap:14px;font-size:12.5px"><b class="m" style="font-size:11px;color:var(--muted)">组合 PORTFOLIO</b>
+    ${r.length?r.map(x=>`<a style="cursor:pointer" onclick="setSym('${esc(x.symbol)}')"><span class="tag ${x.mode==="live"?"bad":"ok"}">${esc(x.symbol.replace("-USDT-SWAP",""))} ${x.mode==="live"?"实盘":"模拟"}</span>
+      <span class="m ${cl(x.pnl)}">${sg(x.pnl)}</span></a>`).join("")
+      :'<span class="muted">没有交易在运行</span>'}
+    <span class="sp" style="flex:1"></span><span class="muted">模拟盘合计 <span class="m ${cl(tot("demo"))}">${sg(tot("demo"))}</span>
+    ${r.some(x=>x.mode==="live")?` · 实盘合计 <span class="m ${cl(tot("live"))}">${sg(tot("live"))}</span>`:""} / 上限 -${fx(st.portfolio.max_total_loss_usdt,0)}
+    · 自动选币 ${st.portfolio.auto_trade?'<span class="pos">开</span>':'<span class="muted">关</span>'}</span></div>`;
+}
+function renderMonKpi(){
+  const st=S.st;if(!st)return;renderPf(st);const b=st.bots[S.mode],s=(b&&b.status)||{},run=b&&b.running,v=S.assess;
+  const ratio=s.shadow_pnl!=null&&s.pnl>0&&s.fills>=10?`约为${MCN[S.mode]}的 ${Math.round(s.shadow_pnl/s.pnl*100)}%`:"正式盘逐笔成交 + 保守撮合";
+  $("monKpi").innerHTML=[
+    s.state==="cleanup_failed"?kp(`运行实例 (${S.mode==="live"?"LIVE":"DEMO"})`,'<span class="neg">收尾失败</span>',"请立即到欧易 App 检查挂单和持仓","⚠")
+    :s.state==="needs_review"?kp(`运行实例 (${S.mode==="live"?"LIVE":"DEMO"})`,'<span class="neg">需要核对</span>',esc(s.review||"请到欧易 App 核对挂单和持仓"),"⚠")
+    :run&&b.health&&!["ok","blocked"].includes(b.health)?kp(`运行实例 (${S.mode==="live"?"LIVE":"DEMO"})`,`<span class="neg">${{stale:"异常 · 待核对",recon:"对账停滞",ws:"推送重连中",exch:"交易所不可用 · 自动重试"}[b.health]}</span>`,esc(b.health_why),"⚠")
+    :kp(`运行实例 (${S.mode==="live"?"LIVE":"DEMO"})`,run?`<span class="${s.state==="running"?"pos":"warn"}">${{starting:"启动中",running:"运行中",stopping:"停止中"}[s.state]||"运行中"}</span>`:'<span class="muted">未运行</span>',
+       run&&s.started?`已运行 ${dur(st.now-s.started)}${(st.desired[S.mode]||{}).run?" · 意外退出会自动恢复":""}`
+         :(st.desired[S.mode]||{}).why&&(st.desired[S.mode]||{}).why!=="user"?esc(st.desired[S.mode].why)
+         :b&&b.exit_code?`上次异常退出（代码 ${b.exit_code}），看日志`:"点「启动交易」开始","⚙"),
+    kp("策略盈亏 (PNL · USDT)",run&&s.pnl!=null?`<span class="${cl(s.pnl)}">${sg(s.pnl)}</span>`:"—",
+       run&&s.account_pnl!=null?`账户权益变化 ${sg(s.account_pnl)}（含转账等）`:"只算本程序的成交、手续费、资金费","↗"),
+    kp("真实行情估算 (SHADOW)",run&&s.shadow_pnl!=null?`<span class="${cl(s.shadow_pnl)}">${sg(s.shadow_pnl)}</span>`:"—",ratio,"◐"),
+    kp("网格成交 (FILLS)",run&&s.fills!=null?`<span title="网格单整格成交的次数，不含调仓市价单和部分成交；不是交易所的成交笔数">${fx(s.fills,0)}</span><small>次</small>`:"—",run&&s.shadow_fills!=null?`影子 ${s.shadow_fills} 次 · 挂单 ${s.orders}`:"","⇄"),
+    kp("持仓 (POSITION)",run&&s.pos_contracts!=null?sg(s.pos_contracts,2)+"<small>张</small>":"—",run&&s.plan?`区间 ${fx(s.plan[0],0)}~${fx(s.plan[1],0)} · ${s.plan[2]} 格`:"","▣"),
+    (renderSignal(b,s),"")+kp("综合判断 (VERDICT)",v?`<span style="color:${LVC[v.level]}">${{good:"可小资金试",warn:"继续观察",bad:"不建议实盘",info:"数据不足"}[v.level]}</span>`:"—",v?`实盘清单 ${v.passed}/${v.total} 项通过`:"","◉")].join("");
+}
+function renderScalp(el,s){
+  const x=s.scalp,m=x.metrics||{},L=x.latency||{},lt=k=>L[k]?`${fx(L[k].p50,0)} / ${fx(L[k].p95,0)} ms`:"—";
+  el.innerHTML=`<div class="pn" style="padding:10px 12px;background:var(--bg2)"><div class="m dim" style="font-size:10.5px;letter-spacing:1px;margin-bottom:6px">超短周期 SCALP（实验）</div>
+    ${x.pause?`<div class="warn" style="font-size:12px;margin-bottom:4px">暂停新增风险：${esc(x.pause)}</div>`:""}${x.exit?`<div class="neg" style="font-size:12px">${esc(x.why||"退出模式")}</div>`:""}
+    <div class="kv" style="display:grid;grid-template-columns:repeat(2,1fr);gap:4px 12px;font-size:12px">
+      <div>格距 目标/实际<b class="m"> ${x.target_step_pct}% / ${fx(x.actual_step_pct,4)}%</b></div><div>每档<b class="m"> ${x.qty} 张 ≈ ${fx(x.notional,1)}U</b></div>
+      <div>买一 / 卖一<b class="m"> ${fx(x.bid,2)} / ${fx(x.ask,2)}</b></div><div>盘口时间<b class="m ${x.book_age>2?"neg":""}"> ${x.book_age!=null?fx(x.book_age,1)+" 秒前":"—"}</b></div>
+      <div>我的买单离买一<b class="m"> ${x.my_bid_bp!=null?fx(x.my_bid_bp,1)+" bp":"—"}</b></div><div>我的卖单离卖一<b class="m"> ${x.my_ask_bp!=null?fx(x.my_ask_bp,1)+" bp":"—"}</b></div>
+      <div>库存<b class="m ${cl(x.inv)}"> ${sg(x.inv,2)} 张（${fx(Math.abs(x.inv_usdt||0),0)}/${x.max_inventory_usdt}U）</b></div><div>最老持仓<b class="m ${x.oldest_s>x.max_hold_s?"neg":""}"> ${x.oldest_s!=null?fx(x.oldest_s,0)+" / "+x.max_hold_s+" 秒":"—"}</b></div>
+      <div>成本估算<b class="m"> 手续费 ${fx(x.fee_round,4)}U/轮</b></div><div>费率<b class="${x.fees&&x.fees.verified?"pos":"warn"}"> ${x.fees?fx(x.fees.maker*100,3)+"% / "+fx(x.fees.taker*100,3)+"%":"—"}${x.fees&&x.fees.verified?"（已核实）":"（未核实）"}</b></div>
+      <div>完整往返<b class="m"> ${m.round_trips??0} 次${m.round_trips_per_hour!=null?"（"+fx(m.round_trips_per_hour,1)+"/时）":""}</b></div><div>持仓时长 P50/P90<b class="m"> ${m.hold_p50!=null?fx(m.hold_p50,0)+" / "+fx(m.hold_p90,0)+" 秒":"—"}</b></div>
+      <div>post-only 拒单率<b class="m"> ${fx((m.postonly_reject_rate||0)*100,1)}%</b></div><div>撤单率<b class="m"> ${fx((m.cancel_rate||0)*100,0)}%</b></div>
+      <div>行情→决策<b class="m"> ${lt("book_to_decision")}</b></div><div>成交→补单<b class="m"> ${lt("fill_to_request")}</b></div>
+      <div>下单→交易所确认<b class="m"> ${lt("request_to_ack")}</b></div><div>成交后 1/5/30 秒<b class="m"> ${["1s","5s","30s"].map(k=>m.markout&&m.markout[k]!=null?fx(m.markout[k],1):"—").join(" / ")} bp</b></div></div>
+    <div class="dim" style="font-size:11px;margin-top:6px">${x.lots_note?esc(x.lots_note)+"；":""}以上是运行记录，样本少时不能说明长期表现。延迟是本机测量（交易所确认 = 下单请求到收到响应）。</div></div>`;
+}
+function evLine(s){const g=s&&s.events;if(!g)return"";const nx=g.next_event;
+  return `<div style="font-size:12px;margin-top:6px;line-height:1.6">${g.block?`<span class="neg">🛡️ ${esc(g.block)}</span>${g.resume_at?`，最早恢复 ${new Date(g.resume_at).toLocaleTimeString("zh-CN",{hour:"2-digit",minute:"2-digit"})}`:""}`
+    :(g.would||[]).length?`<span class="warn">事件保护（仅观察）：本来会限制加仓，没有改变订单</span>`:`<span class="dim">事件保护：${g.event_mode==="protect"?"已开启":"仅观察"}，当前无事件影响</span>`}
+    ${nx?`<span class="dim"> · 下一个事件 ${esc(nx.type)} ${new Date(nx.scheduled_at).toLocaleString("zh-CN",{month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit"})}</span>`:""}</div>`;}
+function renderSignal(b,s){
+  const el=$("monSignal");if(!el)return;if(b&&b.running&&s&&s.scalp){renderScalp(el,s);el.insertAdjacentHTML("beforeend",evLine(s));return;}const g=s&&s.signal;
+  if(b&&b.running&&!g&&s&&s.events){el.innerHTML=evLine(s);return;}
+  if(!(b&&b.running)||!g){el.innerHTML="";return;}
+  const t=ms=>ms?new Date(ms).toLocaleString("zh-CN",{month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit"}):"—";
+  el.innerHTML=`<div class="pn" style="padding:10px 12px;background:var(--bg2)"><div class="m dim" style="font-size:10.5px;letter-spacing:1px;margin-bottom:6px">方向信号 SIGNAL</div>
+    <div style="font-size:12.5px;line-height:1.7">${g.raw==null?'<span class="muted">还没有方向分</span>':`原始分 <b class="m ${cl(g.raw)}">${sg(g.raw,3)}</b>
+      <span class="dim">（${g.source==="model"?`机器学习模型 ${esc(g.model||"")}${g.confidence!=null?` · 信心 ${fx(g.confidence,2)}`:""}`:"加权综合分：模型未就绪或关闭"}）</span>`}<br>
+      建议方向 <b>${esc(g.suggest||"—")}</b> → 实际执行 <b>${esc(g.exec||"—")}</b>${g.why?`<br><span class="warn">没有按建议执行：${esc(g.why)}</span>`:""}<br>
+      <span class="dim">信号时间 ${g.t?new Date(g.t*1000).toLocaleTimeString("zh-CN",{hour:"2-digit",minute:"2-digit"}):"—"} · 数据截止 ${t(g.cutoff)} · 数据起点 ${t(g.start)}</span>${evLine(s)}</div></div>`;
+}
+function drawPx(){
+  if(!S.px.length||!S.st)return;const b=S.st.bots[S.mode],s=(b&&b.status)||{};
+  const data=S.px.slice(-1500),labels=data.map(x=>hm(x[0]));
+  const sets=[{label:"最新价",data:data.map(x=>x[1]),borderColor:"#22d3ee",backgroundColor:"rgba(34,211,238,.07)",fill:true,borderWidth:1.8}];
+  if(b&&b.running&&s.plan){sets.push({label:"网格下限",data:data.map(()=>s.plan[0]),borderColor:"rgba(45,212,167,.75)",borderDash:[5,4],borderWidth:1});
+    sets.push({label:"网格上限",data:data.map(()=>s.plan[1]),borderColor:"rgba(244,63,94,.75)",borderDash:[5,4],borderWidth:1});}
+  const c=S.charts.cPx;
+  if(c&&c.data.datasets.length===sets.length){c.data.labels=labels;sets.forEach((x,i)=>c.data.datasets[i].data=x.data);c.update("none");}else chart("cPx",labels,sets);
+  $("pxNote").textContent=b&&b.running&&s.plan?"":"网格区间在交易运行后显示";
+}
+async function loadMonitor(){
+  syncMode();
+  if(!S.pxLoaded){try{const c=await api("/api/candles");if(c.length){S.px=c.concat(S.px.filter(x=>x[0]>c[c.length-1][0]));S.pxLoaded=true;}}catch(e){}}
+  if(!S.assess)S.assess=await api("/api/assess").catch(()=>null);
+  renderMonKpi();drawPx();const v=S.assess;
+  const cs=(S.st&&S.st.bots[S.mode]&&S.st.bots[S.mode].status)||{};
+  if(cs.state==="needs_review")toast(`${MCN[S.mode]}已停止，需要你核对：${cs.review||""}`,"bad");
+  if(cs.state==="cleanup_failed"&&cs.exit_reason!=="exchange_down")toast(`${MCN[S.mode]}停止时没有收尾完成：${cs.cleanup_error||""}。请立即打开欧易 App 检查挂单和持仓！`,"bad");
+  $("monVerdict").innerHTML=v?`<div class="vd ${v.level}" style="padding:10px 12px"><div class="dot"></div><div><h2 style="font-size:14.5px">${esc(v.headline)}</h2><p>实盘清单 ${v.passed}/${v.total} 项通过</p></div></div>
+    <div class="mt">${v.items.slice(0,4).map(i=>`<div class="it"><span class="lv ${i.level}"></span><span class="ar">${esc(i.area)}</span><span>${esc(i.text)}</span></div>`).join("")}</div>`:'<div class="empty">正在汇总…</div>';
+  try{const j=await api("/api/journal?mode="+S.mode);const rows=(j.shadow||[]).slice(1);
+    if(rows.length<2){$("pnlBox").style.display="none";$("pnlEmpty").style.display="";$("pnlNote").textContent="";
+      $("pnlEmpty").innerHTML=`${MCN[S.mode]}运行后，每分钟记录一次「${MCN[S.mode]}盈亏」和「按真实行情估算的盈亏」。<br>判断能不能上实盘，看估算那条线。`;}
+    else{$("pnlBox").style.display="";$("pnlEmpty").style.display="none";const k=Math.max(1,Math.floor(rows.length/600));const R=rows.filter((_,i)=>i%k===0||i===rows.length-1);
+      $("pnlNote").textContent=`${rows.length} 点 · 每分钟`;
+      chart("cPnl",R.map(r=>r[0].slice(11,16)),[{label:MCN[S.mode]+"盈亏",data:R.map(r=>+r[1]),borderColor:"#64748b",borderDash:[4,3]},
+        {label:"真实行情估算",data:R.map(r=>+r[2]),borderColor:"#2dd4a7",backgroundColor:"rgba(45,212,167,.08)",fill:true}]);}
+    const jr=j.journal||[];
+    if(jr.length<2){$("journal").innerHTML=`<div class="empty">${MCN[S.mode]}每运行满 1 小时记录一行：价格、市场状态、方向判断、盈亏、影子盈亏。</div>`;$("jNote").textContent="";}
+    else{$("jNote").textContent=`共 ${jr.length-1} 小时`;const h=jr[0],body=jr.slice(1).reverse().slice(0,48);
+      $("journal").innerHTML=`<div style="max-height:300px;overflow:auto"><table><tr>${h.map(x=>`<th>${esc(x)}</th>`).join("")}</tr>${body.map(r=>`<tr>${r.map(x=>`<td class="m">${esc(x)}</td>`).join("")}</tr>`).join("")}</table></div>`;}
+  }catch(e){}
+}
+
+// ================================================================ 研究与综合判断
+async function loadVerdict(){
+  const[v,hist]=await Promise.all([api("/api/assess"),api("/api/history").catch(()=>[])]);S.assess=v;
+  const ag=x=>x!=null?fx(x,1)+" 小时前":"—";
+  $("vdHead").innerHTML=`<div class="vd ${v.level}"><div class="dot"></div><div style="flex:1"><h2>${esc(v.headline)}</h2>
+    <p>根据最近一次回测、参数优化、多因子分析和模拟盘记录自动汇总 · 上实盘前检查清单 ${v.passed}/${v.total} 项通过 · 模拟盘累计 ${v.demo_hours} 小时</p></div>
+    <div class="m muted" style="font-size:11px;text-align:right;line-height:1.7">回测 ${ag(v.ages.backtest)}<br>优化 ${ag(v.ages.optimize)}<br>多因子 ${ag(v.ages.factors)}</div></div>`;
+  $("vdItems").innerHTML=v.items.map(i=>`<div class="it"><span class="lv ${i.level}"></span><span class="ar">${esc(i.area)}</span><span style="flex:1">${esc(i.text)}</span>
+    ${i.action?`<a class="cy m" style="cursor:pointer;font-size:11px;white-space:nowrap" onclick="go('${i.action}')">${i.action==="settings"?"去设置":"查看"} →</a>`:""}</div>`).join("");
+  $("ckNote").textContent=`${v.passed} / ${v.total}`;
+  $("vdCheck").innerHTML=v.checklist.map(c=>`<div class="ck"><span class="x ${c.ok?"y":"n"}">${c.ok?"✓":"✗"}</span><span>${esc(c.name)}</span><span class="dt">${esc(c.detail)}</span></div>`).join("");
+  renderSchedule();
+  const bt=hist.filter(h=>h.kind==="backtest");
+  if(bt.length>=2){$("hBtBox").style.display="";$("hBtEmpty").style.display="none";
+    chart("cHBt",bt.map(h=>tstr(h.t*1000)),[{label:"回测收益 %",data:bt.map(h=>h.ret),borderColor:"#22d3ee",pointRadius:2},
+      {label:"保守成交下 %",data:bt.map(h=>h.ret_cons),borderColor:"#f5a524",borderDash:[4,3],pointRadius:2}]);}
+  else{$("hBtBox").style.display="none";$("hBtEmpty").style.display="";}
+  const fc=hist.filter(h=>h.kind==="sentiment"&&h.ic!=null);
+  if(fc.length>=2){$("hFcBox").style.display="";$("hFcEmpty").style.display="none";
+    chart("cHFc",fc.map(h=>tstr(h.t*1000)),[{label:"综合信号 IC",data:fc.map(h=>h.ic),borderColor:"#a78bfa",pointRadius:2},
+      {label:"有用线 0.05",data:fc.map(()=>0.05),borderColor:"rgba(45,212,167,.5)",borderDash:[4,3],borderWidth:1}]);}
+  else{$("hFcBox").style.display="none";$("hFcEmpty").style.display="";}
+}
+function renderSchedule(){
+  const st=S.st;if(!st)return;$("autoSw").checked=st.prefs.auto;const r=st.research;
+  const nm={sentiment:"多因子分析",backtest:"策略回测",optimize:"参数优化",research:"自学习研究（独立，只用于研究影子）"};
+  $("schTable").innerHTML=`<table class="sch"><tr><th>任务</th><th>间隔</th><th>上次更新</th><th>下次自动运行</th><th>状态</th><th></th></tr>
+    ${Object.entries(st.schedule).map(([k,d])=>{const running=r&&r.running&&r.cmd===k,dn=st.done[k];
+      const stt=running?'<span class="tag mid">运行中</span>':r&&r.queue&&r.queue.includes(k)?'<span class="tag cy">排队中</span>':dn&&dn.code?'<span class="tag bad">上次出错</span>':d.last?'<span class="tag ok">已更新</span>':'<span class="tag">未运行</span>';
+      return `<tr><td style="font-family:inherit">${nm[k]}</td><td>${d.every_h==null?"手动":"每 "+every(d.every_h)}</td><td>${d.last?ago(d.last):"—"}</td><td>${d.next==null?"默认不自动运行":st.prefs.auto?until(d.next):"自动已关闭"}</td><td>${stt}</td>
+        <td class="r"><button class="btn" ${running?"disabled":""} onclick="runJob('${k}')">立即运行</button></td></tr>`;}).join("")}</table>`;
+  const jl=$("jobLog");if(r&&(r.running||r.code)){jl.style.display="";attachLog(r.cmd,"jobLog",true);}else jl.style.display="none";
+}
+async function setAuto(on){try{await api("/api/prefs",{auto:on});toast(on?"自动研究已开启":"自动研究已关闭（仍会每小时采集数据）","ok");await poll();renderSchedule();}catch(e){toast(e.message,"bad");}}
+
+// ================================================================ 研究任务页
+async function runJob(cmd){
+  try{const r=await api("/api/run",{cmd});toast(r.msg,"ok");await poll();
+    const m={backtest:["btLogCard","btLog"],optimize:["opLogCard","opLog"],sentiment:["fcLogCard","fcLog"]}[cmd];
+    if(r.msg==="已开始"){$(m[0]).style.display="";attachLog(cmd,m[1]);}if(S.page==="verdict")renderSchedule();}
+  catch(e){toast(e.message,"bad");}
+}
+async function loadResult(name){
+  const cmd=name==="factors"?"sentiment":name;
+  const ids={backtest:["btLogCard","btLog","btBody","btMeta"],optimize:["opLogCard","opLog","opBody","opMeta"],factors:["fcLogCard","fcLog","fcBody","fcMeta"]}[name];
+  const r=S.st&&S.st.research;
+  if(r&&r.cmd===cmd&&(r.running||r.code)){$(ids[0]).style.display="";attachLog(cmd,ids[1],true);}else $(ids[0]).style.display="none";
+  const sc=S.st&&S.st.schedule[cmd];let d=null;try{d=await api("/api/result?name="+name);}catch(e){}
+  $(ids[3]).innerHTML=(d?`上次更新 ${esc(d.created)}`:"")+(sc?` · ${S.st.prefs.auto?`实时更新：每 ${every(sc.every_h)}，下次 ${until(sc.next)}`:"自动更新已关闭"}`:"");
+  if(!d){$(ids[2]).innerHTML=`<div class="empty">还没有结果。${S.st&&S.st.prefs.auto?"客户端会自动运行，也可以点上面的按钮立即运行。":"点上面的按钮运行一次。"}</div>`;return;}
+  ({backtest:renderBacktest,optimize:renderOptimize,factors:renderFactors})[name](d,$(ids[2]));
+}
+
+// ---------------- 回测
+function renderBacktest(d,el){
+  const c=d.columns[0],days=d.start&&d.end?((d.end-d.start)/864e5).toFixed(0):"—",pc=(d.p1/d.p0-1)*100,sens=d.sensitivity;
+  const svl=sens?(sens.rows.every(r=>r.ret<=0)?"bad":sens.rows.every(r=>r.ret>0)?"good":"warn"):"info";
+  el.innerHTML=`
+  <div class="vd ${svl} mb" style="padding:10px 14px"><div class="dot"></div><div><h2 style="font-size:14.5px">最近 ${days} 天按当前参数${c.ret>0?"赚钱":"不赚钱"}（${sg(c.ret,2,"%")}）</h2><p>${esc(sens?sens.verdict:"")}</p></div></div>
+  <div class="grid k6">
+    ${kp("收益 (RETURN)",`<span class="${cl(c.ret)}">${sg(c.ret,2,"%")}</span>`,`${sg(c.pnl)} USDT · 本金 ${fx(d.capital,0)}`,"↗")}
+    ${kp("最大回撤 (MAX DD)",`<span class="neg">-${fx(c.max_dd)}%</span>`,"从最高点最多回落","↘")}
+    ${kp("网格成交 (FILLS)",fx(c.fills,0)+"<small>次</small>",`手续费 ${fx(c.fees)} USDT`,"⇄")}
+    ${kp("资金费 (FUNDING)",`<span class="${cl(c.funding)}">${sg(c.funding)}</span>`,"USDT（正 = 收到）","◷")}
+    ${kp("同期价格 (MARKET)",`<span class="${cl(pc)}">${sg(pc,2,"%")}</span>`,`${fx(d.p0,0)} → ${fx(d.p1,0)}`,"〽")}
+    ${d.trend_on===false?kp("趋势过滤 (TREND)",'<span class="muted">已关闭</span>',`${days} 天 · ${esc(d.symbol)}`,"≋"):kp("趋势占比 (TREND)",fx(d.trend_pct,1)+"%",`${days} 天 · ${esc(d.symbol)}`,"≋")}
+  </div>
+  <div class="pn mt"><div class="ph"><span class="ic">〽</span><h3>资金曲线 vs 基础网格 <i>(Equity Curve)</i></h3><div class="r">${tstr(d.start,1)} → ${tstr(d.end,1)}</div></div><div class="cbox" style="height:300px"><canvas id="cBt"></canvas></div></div>
+  <div class="grid c2 mt">
+    <div class="pn"><div class="ph"><span class="ic">▥</span><h3>版本对比 <i>(Variants)</i></h3></div><table>
+      <tr><th></th>${d.columns.map(x=>`<th class="r">${esc(x.name)}</th>`).join("")}</tr>
+      ${[["收益",x=>pct(x.ret)],["盈亏 USDT",x=>`<span class="m ${cl(x.pnl)}">${sg(x.pnl)}</span>`],["最大回撤",x=>`<span class="m">${fx(x.max_dd)}%</span>`],["网格成交",x=>`<span class="m">${x.fills}</span>`],
+         ["手续费",x=>`<span class="m">-${fx(x.fees)}</span>`],["重建 / 暂停",x=>`<span class="m">${x.rebuild} / ${x.pause}</span>`],["情绪换向",x=>`<span class="m">${x.rebias}</span>`],["提前停止",x=>esc(x.stop||"无")]]
+        .map(([n,f])=>`<tr><td class="muted">${n}</td>${d.columns.map(x=>`<td class="r">${f(x)}</td>`).join("")}</tr>`).join("")}</table>
+      <p class="hint mt">「基础网格」= 不加趋势过滤、不跟随区间的普通网格，用来对照升级是否有用。</p></div>
+    <div class="pn"><div class="ph"><span class="ic">◌</span><h3>成交质量敏感度 <i>(Fill Sensitivity)</i></h3></div>
+      <p class="hint" style="margin-top:-4px">实盘挂单要排队，价格碰到也不一定成交。看成交越来越难时还赚不赚钱。</p>
+      ${sens?`<table><tr><th>价格需穿过挂单</th><th class="r">收益</th><th class="r">回撤</th><th class="r">成交</th><th></th></tr>
+      ${sens.rows.map(r=>`<tr><td class="m">${r.level}%</td><td class="r">${pct(r.ret)}</td><td class="r m">${fx(r.max_dd)}%</td><td class="r m">${r.fills}</td>
+        <td class="muted">${{0:"理想（≈模拟盘）",0.02:"适中",0.05:"保守",0.1:"很差"}[r.level]||""}${Math.abs(r.level-sens.current)<1e-9?' <span class="tag cy">当前</span>':""}</td></tr>`).join("")}</table>`:""}</div>
+  </div>
+  <div class="grid c2 mt">
+    <div class="pn"><div class="ph"><span class="ic">≣</span><h3>主要事件 <i>(Events)</i></h3><div class="r">${d.events.length} 条</div></div><div style="max-height:340px;overflow:auto">
+      ${d.events.length?`<table>${d.events.map(e=>`<tr><td class="m muted" style="white-space:nowrap">${tstr(e[0])}</td><td>${esc(e[1])}</td></tr>`).join("")}</table>`:'<div class="empty">没有事件</div>'}</div></div>
+    <div class="pn"><div class="ph"><span class="ic">⇅</span><h3>成交明细 <i>(Trade Log)</i></h3><div class="r">共 ${d.trade_count} 笔</div></div><div id="btTrades"></div></div>
+  </div>`;
+  chart("cBt",d.curve.map(x=>tstr(x[0])),[
+    {label:c.name+" 权益",data:d.curve.map(x=>x[1]),borderColor:"#22d3ee",backgroundColor:"rgba(34,211,238,.07)",fill:true,yAxisID:"y"},
+    {label:"基础网格 权益",data:d.baseline_curve.map(x=>x[1]),borderColor:"#64748b",borderDash:[4,3],yAxisID:"y"},
+    {label:"价格",data:d.curve.map(x=>x[2]),borderColor:"rgba(245,165,36,.5)",borderWidth:1,yAxisID:"y2"}],
+    {scales:{x:{ticks:{color:G.tick,maxTicksLimit:8,font:G.font},grid:{color:G.grid}},y:{position:"left",ticks:{color:G.tick,font:G.font},grid:{color:G.grid}},
+      y2:{position:"right",ticks:{color:"#8a7340",font:G.font},grid:{display:false}}}});
+  S.tradePage=0;S.lastBt=d;renderTrades();
+}
+function renderTrades(){
+  const d=S.lastBt,per=12,all=d.trades.slice().reverse(),pages=Math.max(1,Math.ceil(all.length/per));S.tradePage=Math.min(S.tradePage,pages-1);
+  const rows=all.slice(S.tradePage*per,(S.tradePage+1)*per);
+  $("btTrades").innerHTML=all.length?`<table><tr><th>时间</th><th>类型</th><th class="r">价格</th><th class="r">数量</th><th class="r">持仓</th><th class="r">累计盈亏</th></tr>
+    ${rows.map(t=>`<tr><td class="m muted">${tstr(t[0])}</td><td>${/买/.test(t[1])?`<span class="tag ok">${esc(t[1])}</span>`:/卖/.test(t[1])?`<span class="tag bad">${esc(t[1])}</span>`:esc(t[1])}</td>
+      <td class="r m">${fx(t[2],1)}</td><td class="r m">${fx(t[3],5)}</td><td class="r m">${fx(t[4],5)}</td><td class="r m ${cl(t[5])}">${sg(t[5])}</td></tr>`).join("")}</table>
+    <div class="pager"><button class="btn" ${S.tradePage?"":"disabled"} onclick="S.tradePage--;renderTrades()">上一页</button><span>${S.tradePage+1} / ${pages}</span>
+    <button class="btn" ${S.tradePage<pages-1?"":"disabled"} onclick="S.tradePage++;renderTrades()">下一页</button></div>`:'<div class="empty">没有成交</div>';
+}
+
+// ---------------- 参数优化
+function renderOptimize(d,el){
+  const tie=d.top.length>=2&&["train","valid","train_dd","valid_dd"].every(k=>Math.abs(d.top[0][k]-d.top[1][k])<1e-9);
+  const small=d.verdict==="pass"&&d.wf_total!=null&&d.wf_total<1,lv=d.verdict==="fail"?"bad":d.verdict==="partial"||small?"warn":"good";
+  const head={pass:small?"三关都通过，但幅度很小":"三关都通过",partial:"部分通过：策略时好时坏",fail:"没有通过检验"}[d.verdict];
+  el.innerHTML=`
+  <div class="vd ${lv} mb"><div class="dot"></div><div style="flex:1"><h2>${head}</h2>
+    <p>${d.wf_total!=null?`滚动验证合计 ${sg(d.wf_total,2,"%")}（${d.wf_win}/${d.folds} 轮赚钱）· 你当前配置同期 ${sg(d.wf_current,2,"%")} · `:""}${d.distinct_params===1?"每轮挑出的参数相同（稳定）":`${d.folds} 轮挑出 ${d.distinct_params} 种参数`}</p>
+    ${tie?'<p class="warn">排名前几的组合结果完全一样：推荐里只有它们共同的部分可信，其余开关/阈值对结果没有影响，不要据此改动。</p>':""}
+    ${small?'<p class="warn">赚的幅度很小，参数之间的差别可能只是运气，不必频繁更换。</p>':""}</div></div>
+  ${d.objects?`<div class="pn mb"><div class="ph"><span class="ic">≡</span><h3>三种结果分开看 <i>(What each number means)</i></h3></div>
+    <table><tr><th>对象</th><th class="r">收益</th><th>说明</th></tr>
+      <tr><td>${esc(d.objects.process.label)}</td><td class="r">${d.objects.process.ret==null?'<span class="muted">没有执行</span>':pct(d.objects.process.ret,4)}</td><td style="font-size:12px">${esc(d.objects.process.note)}（${d.objects.process.win}/${d.objects.process.folds} 折赚钱）</td></tr>
+      <tr><td>${esc(d.objects.current.label)}</td><td class="r">${d.objects.current.ret==null?"—":pct(d.objects.current.ret,4)}</td><td style="font-size:12px">这才是「现在这组参数」在同样几段行情里的表现</td></tr>
+      <tr><td>${esc(d.objects.candidate.label)}</td><td class="r">${d.objects.candidate.params?`训练 ${pct(d.objects.candidate.train)} / 验证 ${pct(d.objects.candidate.valid)}`:'<span class="muted">无可采用推荐</span>'}</td><td style="font-size:12px">${esc(d.objects.candidate.params||"")} ${esc(d.objects.candidate.note)}</td></tr>
+    </table><p class="hint">${esc(d.fold_note||"")}</p></div>`:""}
+  <div class="grid c12">
+    <div class="pn"><div class="ph"><span class="ic">★</span><h3>推荐参数 <i>(Recommended)</i></h3></div>
+      ${d.params?`<table>${Object.entries(d.params).map(([k,x])=>`<tr><td>${esc(PNAME[k]||k)}<div class="m dim" style="font-size:10.5px">${esc(k)}</div></td><td class="r m">${esc(pv(x))}</td></tr>`).join("")}</table>
+      <div class="row mt"><button class="btn pri" onclick="applyOpt()">采用到 config.yaml</button></div><p class="hint">采用后，正在运行的交易需要重启才生效。</p>`:'<div class="empty">本次没有推荐参数</div>'}</div>
+    <div class="pn"><div class="ph"><span class="ic">①</span><h3>第 1 关：训练 / 验证 <i>(Train / Valid)</i></h3><div class="r">训练 ${esc(d.train_range)} · 验证 ${esc(d.valid_range)} · ${d.combos} 组</div></div>
+      <table><tr><th>#</th><th class="r">训练</th><th class="r">回撤</th><th class="r">验证</th><th class="r">回撤</th><th></th><th>参数</th></tr>
+      ${d.top.map((r,i)=>`<tr><td class="m">${i+1}</td><td class="r">${pct(r.train)}</td><td class="r m">${fx(r.train_dd)}%</td><td class="r">${pct(r.valid)}</td><td class="r m">${fx(r.valid_dd)}%</td>
+        <td>${r.valid>0?'<span class="tag ok">验证赚</span>':'<span class="tag bad">验证亏</span>'}</td><td style="font-size:12px">${esc(r.params)}</td></tr>`).join("")}</table></div>
+  </div>
+  <div class="grid c2 mt">
+    <div class="pn"><div class="ph"><span class="ic">②</span><h3>第 2 关：参数平原 <i>(Plateau)</i></h3></div><p class="hint" style="margin-top:-4px">好参数的「邻居」也应该不差，否则可能是碰巧。</p>
+      ${d.plateau.length?`<table><tr><th>参数</th><th class="r">自己</th><th class="r">相邻平均</th><th></th></tr>${d.plateau.map(r=>`<tr><td style="font-size:12px">${esc(r.params)}</td><td class="r">${pct(r.train)}</td><td class="r">${pct(r.neighbors)}</td>
+        <td>${r.ok?'<span class="tag ok">稳定</span>':r.ok===false?'<span class="tag bad">不稳定</span>':'<span class="tag">无邻居</span>'}</td></tr>`).join("")}</table>`:'<div class="empty">前 10 名里没有训练、验证都赚钱的参数</div>'}</div>
+    <div class="pn"><div class="ph"><span class="ic">③</span><h3>第 3 关：滚动验证 <i>(Walk-Forward)</i></h3></div><p class="hint" style="margin-top:-4px">每轮只用之前的数据挑参数，再用没见过的行情检验。</p>
+      ${d.walk_forward.length?`<table><tr><th>轮</th><th>检验期</th><th class="r">检验</th><th class="r">当前配置</th><th>挑出的参数</th></tr>${d.walk_forward.map(r=>`<tr><td class="m">${r.fold}</td><td class="m">${esc(r.range)}</td>
+        <td class="r">${pct(r.ret)}</td><td class="r">${pct(r.current)}</td><td style="font-size:12px">${esc(r.params)}</td></tr>`).join("")}</table>`:'<div class="empty">未进行滚动验证</div>'}</div>
+  </div>`;
+}
+async function applyOpt(){if(!await confirmBox("采用推荐参数？","把推荐参数写进 config.yaml（保留注释）。之后可以在「设置与密钥」改回来。","采用"))return;
+  try{const r=await api("/api/apply_optimize",{});toast(r.msg,"ok");S.assess=null;}catch(e){toast(e.message,"bad");}}
+
+// ---------------- 多因子
+function renderFactors(d,el){
+  const sc=d.score,pos=sc==null?50:(sc+1)/2*100,m=d.model,hb=h=>({"有效":"ok","偏弱":"mid","失效":"bad"}[h]||"");
+  const comb=(d.evaluation||[]).find(r=>r.key==="combined")||{},good=d.factors.filter(f=>f.health==="有效").length;
+  const lv=comb.corr==null?"info":comb.corr>=0.05?"good":comb.corr>0?"warn":"bad";
+  el.innerHTML=`
+  <div class="vd ${lv} mb" style="padding:10px 14px"><div class="dot"></div><div><h2 style="font-size:14.5px">${comb.corr==null?"检验数据不足":comb.corr>=0.05?"综合信号最近有一定预测力":comb.corr>0?"综合信号很弱，接近抛硬币":"综合信号最近是反着灵的"}</h2>
+    <p>综合信号历史 IC ${comb.corr==null?"—":sg(comb.corr,3)} · 命中率 ${comb.hit==null?"—":fx(comb.hit,1)+"%"} · 9 个因子里 ${good} 个有效 · 多因子方向判断${d.enabled?"已打开（参与交易）":"已关闭（仅参考，不影响交易）"}</p></div></div>
+  <div class="grid c21">
+    <div class="pn"><div class="ph"><span class="ic">◈</span><h3>综合多空倾向分 <i>(Composite Bias)</i></h3><div class="r">${esc(d.time)} · ${fx(d.price,1)}</div></div>
+      <div class="row" style="align-items:baseline;gap:14px"><div class="m ${cl(sc)}" style="font-size:38px;font-weight:600">${sg(sc)}</div><div style="font-size:15px">${esc(d.bias)}</div></div>
+      <div class="gauge"><div class="nd" style="left:calc(${pos}% - 1px)"></div></div>
+      <div class="row m dim" style="justify-content:space-between;font-size:10.5px"><span>-1 极度偏空</span><span>阈值 ±${d.threshold}</span><span>+1 极度偏多</span></div>
+      <div class="cbox mt" style="height:170px"><canvas id="cFc"></canvas></div></div>
+    <div class="pn"><div class="ph"><span class="ic">⌬</span><h3>方向模型 <i>(ML Model)</i></h3></div>${!m?'<div class="empty">模型未启用</div>':!m.trained?'<div class="empty">数据还不够，约需 22 天数据</div>':`
+      <div class="mini"><div>滚动训练<span>${m.trained} 次</span></div><div>新模型胜出<span>${m.accepted} 次</span></div><div>当前信心<span>${fx(m.confidence)}</span></div></div>
+      <p class="hint">最近一次：新模型留出期 IC ${sg(m.challenger_ic,3)}，旧模型 ${sg(m.champion_ic,3)}，${m.last_accepted?"替换":"保留旧模型"}。信心只看最近 7 天，要和长期检验一起看。</p>
+      ${m.top.map(t=>`<div class="row" style="margin-bottom:5px;flex-wrap:nowrap"><span style="width:104px;font-size:12px">${esc(t.name)}</span>
+        <div class="bar" style="flex:1"><i style="${t.weight>=0?"left:50%":"right:50%"};width:${Math.min(50,Math.abs(t.weight)*30)}%;background:${t.weight>=0?"var(--green)":"var(--red)"}"></i></div>
+        <span class="m ${cl(t.weight)}" style="width:52px;text-align:right;font-size:12px">${sg(t.weight,2)}</span></div>`).join("")}`}</div>
+  </div>
+  <div class="grid c2 mt">
+    <div class="pn"><div class="ph"><span class="ic">⊞</span><h3>因子特征探查器 <i>(Factor Inspector)</i></h3><div class="r">ACTIVE ${d.factors.filter(f=>f.weight>0).length}</div></div>
+      ${d.factors.map(f=>`<div style="padding:7px 0;border-bottom:1px solid #141c27"><div class="row" style="justify-content:space-between;flex-wrap:nowrap">
+        <span><b style="font-size:12.5px">${esc(f.name)}</b> <span class="m dim" style="font-size:10.5px">${esc(f.kind)}</span></span>
+        <span class="m" style="font-size:11.5px">IC30 <span class="${cl(f.ic30)}">${f.ic30==null?"—":sg(f.ic30,3)}</span> <span class="tag ${hb(f.health)}" style="margin-left:4px">${esc(f.health)}</span></span></div>
+        <div class="row m dim" style="justify-content:space-between;font-size:11px;margin:2px 0 4px;flex-wrap:nowrap"><span>${esc(f.desc)}</span><span>权重 ${fx(f.weight)} · 得分 <span class="${cl(f.score)}">${f.score==null?"—":sg(f.score)}</span></span></div>
+        <div class="bar"><i style="${(f.score||0)>=0?"left:50%":"right:50%"};width:${Math.abs(f.score||0)*50}%;background:${(f.score||0)>=0?"var(--green)":"var(--red)"}"></i></div></div>`).join("")}</div>
+    <div class="pn"><div class="ph"><span class="ic">≡</span><h3>历史检验 <i>(Signal vs 24h Forward Return)</i></h3></div><table>
+      <tr><th>信号</th><th class="r">IC</th><th class="r">命中率</th><th class="r">样本(时)</th></tr>
+      ${d.evaluation.map(r=>`<tr${["combined","weighted"].includes(r.key)?' style="font-weight:600"':""}><td>${["combined","weighted"].includes(r.key)?"★ ":""}${esc(r.name)}</td>
+        <td class="r m ${cl(r.corr)}">${r.corr==null?"—":sg(r.corr,3)}</td><td class="r m">${r.hit==null?"—":fx(r.hit,1)+"%"}</td><td class="r m">${r.n}</td></tr>`).join("")}</table>
+      <p class="hint mt">IC 长期稳定在 0.03~0.05 以上才算有用；命中率 50% 上下等于抛硬币；IC 为负说明最近是反着灵的。</p></div>
+  </div>`;
+  if(d.history&&d.history.length)chart("cFc",d.history.map(x=>tstr(x[0])),[{label:"倾向分（近 30 天）",data:d.history.map(x=>x[1]),borderColor:"#a78bfa"}],
+    {plugins:{legend:{display:false}},scales:{x:{ticks:{color:G.tick,maxTicksLimit:6,font:G.font},grid:{color:G.grid}},y:{min:-1,max:1,ticks:{color:G.tick,font:G.font},grid:{color:G.grid}}}});
+}
+
+// ================================================================ 学习中心
+const VCN={insufficient:["mid","证据不足"],rejected:["bad","被拒绝"],eligible_for_forward:["cy","可进入前向验证"],forward_pending:["mid","等待前向证据"],
+  eligible_for_research_promotion:["ok","可晋升研究冠军"],not_evaluated:["","未评估"]};
+const LCN={candidate:"候选",shadow:"研究影子",champion:"研究冠军",retired:"已淘汰",quarantined:"已隔离"};
+const RCODE={data_quality:"数据质量不合格",too_few_matured_samples:"成熟样本太少",too_few_folds:"时间折数不足",too_few_valid_folds:"有效折数不足",
+  no_factor_passed:"没有因子通过筛选",holdout_too_small:"保留区间样本太少",holdout_reused:"保留区间已被别的方案用过（不算独立检验）",
+  cost_evidence_incomplete:"成本证据不全（缺资金费记录）",holdout_ic_not_positive:"保留区间预测无效",not_better_than_weighted:"没有比现有加权分更好",
+  stress_cost_worse_than_neutral:"压力成本下不如中性网格",budget_exhausted:"超出研究预算",stale_data:"数据陈旧",no_price_data:"没有价格数据",
+  price_coverage_below_min:"价格覆盖不足",conflicting_duplicates:"有冲突的重复数据",error:"出错"};
+async function loadResearch(){
+  const el=$("lnResearch");let d;
+  try{d=await api("/api/research");}catch(e){el.innerHTML=`<div class="pn"><div class="empty">研究信息读取失败：${esc(e.message)}</div></div>`;return;}
+  const r=S.st&&S.st.research,running=r&&r.running&&r.cmd==="research";
+  const L=d.latest||{},m=L.manifest||(d.last_run||{}),ho=L.holdout,ex=L.execution,q=L.quality||{},act=d.active||{};
+  const v=VCN[m.validation_status]||["","还没有运行过"];const ic=x=>x==null?"—":sg(x,3);
+  const cmpRow=(k,n,x)=>x?`<tr><td>${n}</td><td class="r m">${ic(x.ic)}</td><td class="r m">${x.hit==null?"—":fx(x.hit*100,1)+"%"}</td><td class="r m">${x.n??"—"}</td><td class="r m">${x.n_effective??"—"}</td><td class="r m">${ic(x.ic_nonoverlap)}</td></tr>`:"";
+  const life=Object.entries(d.lifecycle||{}).sort((a,b)=>b[1].t-a[1].t).slice(0,6);
+  const fwd=d.forward||{};
+  el.innerHTML=`<div class="pn"><div class="ph"><span class="ic">◎</span><h3>自学习研究 <i>(Research · 研究影子，不参与真实交易)</i></h3>
+    <div class="r"><button class="btn" ${running?"disabled":""} onclick="runJob('research')">${running?"运行中…":"立即运行一次"}</button></div></div>
+    ${d.error?`<div class="vd bad" style="padding:8px 12px"><div class="dot"></div><div>${esc(d.error)}</div></div>`:""}
+    <p class="hint">流程：冻结数据快照 → 质量检查 → 训练期内筛因子 → 分层时间验证 → 冻结模型 → 一次性保留区间 + 成本检验 → 新数据上的前向比较 → 研究冠军。
+      ${d.auto_enabled?"自动运行已开启（按 research.yaml 的触发条件和预算）。":"默认<b>不自动运行</b>（服务器上 research.yaml 的 auto_enabled 打开后才会自动排程）。"}
+      研究冠军只用于研究影子，<b>不会改交易参数、不会启停交易</b>。</p>
+    ${!m.run_id?`<div class="empty">还没有研究记录。点「立即运行一次」用本机已有的 K 线和因子数据做一次（不联网下载）。</div>`:`
+    <div class="row" style="gap:10px;flex-wrap:wrap;margin:6px 0"><span class="tag ${v[0]}">${v[1]}</span><span class="tag">${{completed:"任务完成",failed:"任务失败",budget_exhausted:"预算耗尽",running:"运行中"}[m.job_status]||esc(m.job_status||"")}</span>
+      <span class="dim m" style="font-size:11px">${esc(m.run_id)} · 训练截止 ${m.fit_cutoff?new Date(m.fit_cutoff).toLocaleString("zh-CN"):"—"} · 试验 ${m.trials??0} 次</span></div>
+    ${(m.reason_codes||[]).length?`<div class="warn" style="font-size:12.5px">原因：${m.reason_codes.map(c=>esc(RCODE[c]||c)).join("；")}</div>`:""}
+    <div class="grid c2 mt">
+      <div><div class="m dim" style="font-size:10.5px;margin-bottom:4px">数据质量</div><div style="font-size:12.5px;line-height:1.7">
+        价格覆盖 ${q.coverage!=null?fx(q.coverage*100,1)+"%":"—"}，缺 ${q.missing_hours??"—"} 小时，重复 ${q.duplicates??0}（冲突 ${q.conflicts??0}），未收盘 ${q.unclosed??0}<br>
+        ${(q.disabled_factors||[]).length?`覆盖不足、已禁用的因子：${q.disabled_factors.map(esc).join("、")}`:"所有因子覆盖达标"}<br>
+        <span class="dim">历史数据的可用时间是假设值（K 线收盘 + 5 分钟），只能当历史研究证据；本机实际接收的新数据才能当前向证据。</span></div></div>
+      <div><div class="m dim" style="font-size:10.5px;margin-bottom:4px">因子筛选（训练期内）</div><div style="font-size:12px;line-height:1.6">
+        ${L.factors?`保留：<b>${(L.factors.kept||[]).map(esc).join("、")||"无"}</b><br>${Object.entries(L.factors.records||{}).filter(([k,x])=>x.status!=="kept").slice(0,8).map(([k,x])=>`<span class="dim">${esc(k)}：${esc(x.reason||x.status)}</span>`).join("<br>")}`:'<span class="muted">没有走到因子筛选</span>'}</div></div></div>
+    ${L.policy?`<div class="mt" style="font-size:12.5px">外层滚动检验（每折重新选择的「选择流程」成绩）：${L.policy.folds} 折，平均 IC ${ic(L.policy.mean_ic)}，${L.policy.positive_folds}/${L.policy.folds} 折为正。<span class="dim">不是最终模型的独立确认。</span></div>`:""}
+    ${ho?`<div class="mt"><div class="m dim" style="font-size:10.5px;margin-bottom:4px">保留区间（${ho.reused?'<span class="warn">已被别的方案用过，只算开发证据</span>':"历史未见留出，只看一次"}）· 共同样本比较</div>
+      <table><tr><th>方法</th><th class="r">IC</th><th class="r">方向命中</th><th class="r">样本</th><th class="r">有效独立样本≈</th><th class="r">不重叠 IC</th></tr>
+      ${cmpRow("candidate","本次候选模型",ho.compare.candidate)}${cmpRow("weighted","现有加权因子分",ho.compare.weighted)}${cmpRow("momentum","固定基线：24 小时动量",ho.compare.momentum)}</table>
+      <div class="hint">24 小时标签互相重叠，「有效独立样本」约为样本数 ÷ 24；IC / 命中率不能直接换算成利润。</div></div>`:""}
+    ${ex&&ex.ok?`<div class="mt"><div class="m dim" style="font-size:10.5px;margin-bottom:4px">同源执行估计（现有网格引擎 + 撮合核心，小时线受限模拟，影子估计）</div>
+      <table><tr><th>方法</th><th class="r">盈亏（正常费用）</th><th class="r">盈亏（压力费用）</th><th class="r">手续费</th><th class="r">成交</th></tr>
+      ${["candidate","weighted","none"].map(k=>`<tr><td>${{candidate:"候选模型方向",weighted:"现有加权分方向",none:"中性网格（不用方向）"}[k]}</td><td class="r m ${cl(ex.base[k].pnl)}">${sg(ex.base[k].pnl)}</td><td class="r m ${cl(ex.stress[k].pnl)}">${sg(ex.stress[k].pnl)}</td><td class="r m">${fx(ex.base[k].fees,2)}</td><td class="r m">${ex.base[k].fills}</td></tr>`).join("")}</table>
+      <div class="hint">${ex.cost_complete?`资金费按 ${ex.funding_events} 次真实结算记录计算。`:'<span class="warn">缺资金费记录：成本证据不全。</span>'} ${esc((ex.limits||[]).join("；"))}</div></div>`:""}`}
+    <div class="grid c2 mt">
+      <div><div class="m dim" style="font-size:10.5px;margin-bottom:4px">研究模型</div><div style="font-size:12px;line-height:1.7">
+        研究冠军：${act.champion?`<b class="m">${esc(act.champion)}</b>`:act.paused?`<span class="neg">已暂停：${esc(act.paused)}</span>`:'<span class="muted">还没有</span>'}<br>
+        ${life.map(([pid,x])=>`<span class="m">${esc(pid)}</span> · ${LCN[x.state]||esc(x.state)} <span class="dim">${esc((x.why||"").slice(0,60))}</span>`).join("<br>")||'<span class="muted">没有模型</span>'}</div></div>
+      <div><div class="m dim" style="font-size:10.5px;margin-bottom:4px">前向比较（模型可用之后、本机实际接收的新数据）</div><div style="font-size:12px;line-height:1.7">
+        ${Object.keys(fwd).length?Object.entries(fwd).map(([pid,x])=>`<span class="m">${esc(pid)}</span> <span class="tag ${(VCN[x.status]||[""])[0]}">${(VCN[x.status]||["",x.status])[1]}</span><br><span class="dim">${esc(x.why)}${x.bootstrap?"（还没有冠军，和现有加权分比）":""}</span>`).join("<br>")
+          :'<span class="muted">还没有前向记录（需要先有通过保留区间检验的研究影子，再积累新数据）</span>'}</div></div></div>
+    ${(d.events||[]).length?`<details class="mt"><summary class="dim" style="cursor:pointer;font-size:12px">最近事件</summary><div class="m" style="font-size:11px;line-height:1.6">${d.events.slice(-12).reverse().map(e=>`${new Date(e.t).toLocaleString("zh-CN")} · ${esc(e.kind)} ${esc(e.validation_status||e.status||e.state||e.action||"")} ${esc((e.reasons||[]).join(",")||e.why||"")}`).join("<br>")}</div></details>`:""}
+    </div>`;
+}
+async function loadLearn(){
+  let d;try{d=await api("/api/learning");}catch(e){$("lnBody").innerHTML=`<div class="empty">${esc(e.message)}</div>`;return;}
+  const fc=await api("/api/result?name=factors").catch(()=>null),ov=d.overrides;
+  const ovl=m=>Object.keys(ov[m]||{}).length?`<table>${Object.entries(ov[m]).map(([k,v])=>`<tr><td>${esc(PNAME[k]||k)}</td><td class="r m">${esc(pv(v))}</td></tr>`).join("")}</table>
+    <button class="btn mt" onclick="resetOv('${m}')">删除，恢复 config.yaml 的设置</button>`:'<div class="muted">无（使用 config.yaml）</div>';
+  const dataLast=Math.max(0,...d.stores.filter(s=>s.key!=="fng").map(s=>s.last||0));
+  $("lnBody").innerHTML=`
+  <div class="grid k4">
+    ${kp("① 数据积累 (DATA)",dataLast&&Date.now()-dataLast<3*3600e3?'<span class="pos">正常</span>':dataLast?'<span class="warn">较旧</span>':"等待中",`最新数据 ${dataLast?tstr(dataLast):"—"}`,"⛁")}
+    ${kp("② 自动研究 (RESEARCH)",d.prefs.auto?'<span class="pos">开启</span>':'<span class="muted">关闭</span>',d.prefs.auto?`多因子 ${every(d.prefs.every_h.sentiment)} · 回测 ${every(d.prefs.every_h.backtest)} · 优化 ${every(d.prefs.every_h.optimize)}`:"仍每小时采集数据","⟳")}
+    ${kp("③ 参数自动生效 (AUTO-ADOPT)",'<span class="pos">模拟盘自动</span>',`参数优化三关通过 → 该币种模拟盘自动换用；实盘要你确认`,"⚙")}
+    ${!d.sent_enabled?kp("④ 方向模型 + 护栏 (ML)",'<span class="muted">待命</span>',"多因子关闭，不参与交易","⌬")
+      :kp("④ 方向模型 + 护栏 (ML)",fc&&fc.model&&fc.model.trained?`信心 ${fx(fc.model.confidence)}`:"开启",fc&&fc.model&&fc.model.trained?`滚动训练 ${fc.model.trained} 次`:"","⌬")}
+  </div>
+  <div class="pn mt"><div class="ph"><span class="ic">✦</span><h3>它是怎么自己学习的 <i>(Self-Learning Loop)</i></h3></div><ol class="hint" style="font-size:12.5px;margin:0;padding-left:20px;line-height:1.9">
+    <li><b>数据积累</b>：客户端开着时每小时采集 9 类数据（多因子分析顺带采集）；交易运行时由交易程序采集。欧易爆仓数据只保留 1 天，所以要持续采集。</li>
+    <li><b>自动研究 + 综合判断</b>：后台定时重新跑多因子、回测、参数优化，每次跑完自动更新「研究与综合判断」并记录历史，能看到策略表现随时间怎么变。</li>
+    <li><b>参数自动生效</b>：每个币种各自做参数优化，三关通过就<b>自动用到这个币种的模拟盘</b>（正在交易的会自动重启换参数）；实盘只在你确认后才换。</li>
+    <li><b>自动选币</b>：综合判断合格（保守成交下回测赚钱 + 参数优化三关通过）的币种自动开始模拟盘；按天判断：连续 2 天每天的回测都赚钱才自动开，它自动开的连续 3 天每天的回测都不赚钱才自动停止平仓；因为需要核对、风控、反复崩溃停下的不会自动开，要你手动启动。</li>
+    <li><b>方向模型 + 战绩护栏</b>：每天重新训练，新模型考得比旧模型好才上岗，没把握时输出 0；最近 7 天方向命中率低于 45% 自动暂停。<b>只在打开多因子时参与交易。</b></li></ol>
+    <p class="hint mt">没有算法能保证胜率一直上升。这些机制做的是：行情变了能跟着调整，表现变差时能及时收手。</p></div>
+  <div class="grid c2 mt">
+    <div class="pn"><div class="ph"><span class="ic">⚙</span><h3>${esc(d.symbol)} 模拟盘在用的参数 <i>(Demo · 自动)</i></h3></div>${plist(d.params)}</div>
+    <div class="pn"><div class="ph"><span class="ic">!</span><h3>${esc(d.symbol)} 实盘在用的参数 <i>(Live · 需你确认)</i></h3></div>${plist(d.live_params)}
+      ${JSON.stringify(d.params)!==JSON.stringify(d.live_params)?`<p class="hint mt warn">和模拟盘不一致：模拟盘的成绩不能证明实盘这组参数。</p><div class="row mt"><button class="btn pri" onclick="adoptLive()">实盘也采用模拟盘这组参数</button>${d.live_set?`<button class="btn" onclick="demoUseLive()">模拟盘改用实盘这组参数</button>`:""}</div>`:'<p class="hint mt">和模拟盘一致</p>'}</div>
+  </div>
+  <div class="pn mt"><div class="ph"><span class="ic">⛁</span><h3>已积累的数据 <i>(Data Store · data/sentiment)</i></h3></div><table>
+    <tr><th>数据</th><th class="r">条数</th><th>最早</th><th>最新</th><th></th></tr>
+    ${d.stores.map(s=>`<tr><td>${esc(s.name)}</td><td class="r m">${s.rows}</td><td class="m muted">${s.first?tstr(s.first,1):"—"}</td><td class="m">${s.last?tstr(s.last,1):"—"}</td>
+      <td class="muted" style="font-size:12px">${s.key==="liq"?`已完整覆盖 ${s.covered_hours||0} 小时（欧易只留 1 天）`:s.key==="opt"?"欧易只给约 24 天，靠积累":s.key==="fng"?"每天 1 条":""}</td></tr>`).join("")}</table></div>`;
+}
+const plist=p=>Object.keys(p||{}).length?`<table>${Object.entries(p).map(([k,v])=>`<tr><td>${esc(PNAME[k]||k)}</td><td class="r m">${esc(pv(v))}</td></tr>`).join("")}</table>`
+  :'<div class="muted">无（使用 config.yaml 的共同设置）</div>';
+async function adoptLive(){if(!await confirmBox(`${esc(S.sym)} 实盘采用这组参数？`,"下次启动这个币种的实盘时生效（正在运行的实盘不会立刻改变）。","采用"))return;
+  try{const r=await api("/api/symbols/adopt_live",{symbol:S.sym});toast(r.msg,"ok");loadLearn();}catch(e){toast(e.message,"bad");}}
+async function demoUseLive(){if(!await confirmBox(`${esc(S.sym)} 模拟盘改用实盘这组参数？`,"让模拟盘去验证实盘真正会用的参数。正在运行的模拟盘会用新参数重启：<b>风险周期不变</b>（盈亏接着算），开始新的验证会话，之前的运行记录不算这组参数的证据。","改用"))return;
+  try{const r=await api("/api/symbols/demo_use_live",{symbol:S.sym});toast(r.msg,"ok");loadLearn();}catch(e){toast(e.message,"bad");}}
+async function resetOv(m){if(!await confirmBox("删除自动参数？",`删除 config_override_${m}.yaml，恢复使用 config.yaml 里你自己的设置。`,"删除",true))return;
+  try{await api("/api/learning/reset",{mode:m});toast("已恢复","ok");loadLearn();}catch(e){toast(e.message,"bad");}}
+async function sug(action){try{await api("/api/learning/suggestion",{action});toast(action==="adopt"?"已采用，下次启动实盘生效":"已忽略","ok");loadLearn();}catch(e){toast(e.message,"bad");}}
+
+// ================================================================ 币种管理与组合
+const LV={good:["ok","可小资金试"],warn:["mid","继续观察"],bad:["bad","不合格"],info:["","数据不足"]};
+async function loadSymbols(){
+  let d;try{d=await api("/api/symbols");}catch(e){$("symTable").innerHTML=`<div class="empty">${esc(e.message)}</div>`;return;}
+  const pf=d.portfolio,rows=d.symbols,st=S.st||{};
+  $("pfMsg").innerHTML=d.portfolio_msg?`<div class="vd bad mb" style="padding:10px 14px"><div class="dot"></div><div>${esc(d.portfolio_msg)}</div></div>`:"";
+  const run=rows.filter(r=>r.bots.demo.running||r.bots.live.running),ok=rows.filter(r=>r.demo_ok);
+  const tot=m=>rows.reduce((a,r)=>a+(r.bots[m].running?(r.bots[m].pnl||0):0),0);
+  $("pfKpi").innerHTML=[
+    kp("币种数 (SYMBOLS)",rows.length+"<small>个</small>",`最多 30 个 · 同时交易最多 ${pf.max_trading} 个`,"◎"),
+    kp("合格币种 (QUALIFIED)",`<span class="${ok.length?"pos":"muted"}">${ok.length}</span><small>个</small>`,ok.length?ok.map(r=>r.symbol.replace("-USDT-SWAP","")).join("、"):"还没有合格的币种","✓"),
+    kp("正在交易 (TRADING)",run.length+"<small>个</small>",run.length?run.map(r=>r.symbol.replace("-USDT-SWAP","")).join("、"):"没有交易在运行","⇄"),
+    kp("模拟盘合计 (DEMO PNL)",`<span class="${cl(tot("demo"))}">${sg(tot("demo"))}</span>`,`合计亏到 -${fx(pf.max_total_loss_usdt,0)} 全部停止`,"Σ")].join("");
+  $("pfForm").innerHTML=`<label class="sw"><input type="checkbox" id="pfAuto" ${pf.auto_trade?"checked":""}><span>自动选币交易（模拟盘）</span>
+      <small>合格的币种自动开始模拟盘，变差了自动停止平仓；实盘始终由你手动启动</small></label>
+    <label class="sw"><input type="checkbox" id="pfStocks" ${pf.auto_stocks?"checked":""}><span>自动选币也选美股永续</span>
+      <small>默认不选：美股永续 2026-03 才上线，历史短；周末和美股假期默认只减仓不加仓</small></label>
+    <label class="f"><span>最多同时交易几个币种</span><input type="number" id="pfMax" min="1" max="15" step="1" value="${pf.max_trading}"></label>
+    <label class="f"><span>所有币种合计最大亏损（USDT）<small>模拟盘、实盘分别计算；亏到就全部撤单平仓停止</small></span><input type="number" id="pfLoss" min="1" step="1" value="${pf.max_total_loss_usdt}"></label>
+    <p class="hint">每个币种用同样的「每格仓位」「最大持仓」「单币最大亏损」（在「设置与密钥」里改）。</p>
+    <button class="btn pri" onclick="savePf()">保存</button>`;
+  $("symTable").innerHTML=`<table><tr><th>币种</th><th>综合判断</th><th class="r">回测</th><th class="r">保守成交</th><th>参数优化</th><th>交易方式</th><th>自动选币</th><th>模拟盘</th><th>实盘</th><th></th></tr>
+    ${rows.map(r=>{const lv=LV[r.level]||LV.info,b=r.bots,dd=r.desired.demo||{};
+      const botc=(m)=>b[m].running?`<span class="tag ${m==="live"?"bad":"ok"}">${b[m].state==="running"?"运行中":"启动中"}</span> <span class="m ${cl(b[m].pnl)}">${sg(b[m].pnl)}</span>`
+        :b[m].state==="cleanup_failed"?'<span class="tag bad">收尾失败</span>':b[m].state==="needs_review"?'<span class="tag bad">需要核对</span>':'<span class="muted">—</span>';
+      return `<tr><td><a class="cy m" style="cursor:pointer;font-weight:600" onclick="setSym('${esc(r.symbol)}');go('monitor')">${esc(r.symbol.replace("-USDT-SWAP",""))}</a><div class="dim m" style="font-size:10.5px">${esc(r.symbol)}</div>${r.demo_supported===false?'<div class="warn" style="font-size:10.5px">欧易模拟盘没有这个合约</div>':""}${r.kind==="stock"?stockCell(r.stock):""}</td>
+        <td><span class="tag ${lv[0]}">${lv[1]}</span> <span class="dim m" style="font-size:11px">清单 ${r.passed}/${r.total}</span></td>
+        <td class="r">${r.bt_ret==null?"—":pct(r.bt_ret)}</td><td class="r">${r.bt_cons==null?"—":pct(r.bt_cons)}</td>
+        <td>${r.op_verdict?`<span class="tag ${{pass:"ok",partial:"mid",fail:"bad"}[r.op_verdict]}">${{pass:"三关通过",partial:"部分通过",fail:"未通过"}[r.op_verdict]}</span>`:'<span class="muted">—</span>'}
+          ${r.suggestion?`<div style="margin-top:4px"><button class="btn" title="${esc(r.suggestion.summary||"")}" onclick="adoptSug('${esc(r.symbol)}')">采用新建议</button><div class="dim" style="font-size:10.5px">验证中，没有自动换</div></div>`:""}</td>
+        <td><a style="cursor:pointer" onclick="symStrategy('${esc(r.symbol)}')"><span class="tag ${r.strategy==="scalp"?"mid":"cy"}">${r.strategy==="scalp"?"超短周期":"网格"}</span> <span class="dim" style="font-size:11px">改</span></a>
+          ${r.strategy==="scalp"&&r.scalp.target_step_pct?`<div class="dim m" style="font-size:10.5px">格距 ${r.scalp.target_step_pct}%</div>`:""}</td>
+        <td style="max-width:220px;font-size:12px">${r.demo_ok?'<span class="pos">✓ 合格</span>':`<span class="muted">${esc(r.demo_why)}</span>`}${dd.user_stopped?'<div class="warn" style="font-size:11px">你手动停过，不会自动启动</div>':""}</td>
+        <td>${botc("demo")}</td><td>${botc("live")}</td>
+        <td class="r" style="white-space:nowrap">${b.demo.running?`<button class="btn" onclick="symStop('${esc(r.symbol)}','demo')">停止</button>`
+          :`<button class="btn" ${b.live.running||r.demo_supported===false?"disabled":""} onclick="symStart('${esc(r.symbol)}')">启动模拟盘</button>`}
+          <button class="btn" onclick="symRemove('${esc(r.symbol)}')" ${b.demo.running||b.live.running?"disabled":""}>移除</button></td></tr>`;}).join("")}</table>`+stockEventsPanel(rows);
+  try{const inst=await api("/api/instruments");$("instList").innerHTML=inst.filter(i=>i.kind!=="commodity").slice(0,500).map(i=>`<option value="${esc(i.id)}">${esc(i.base)}${i.kind==="stock"?" · 美股":""} · 24h ${fx(i.vol_usd/1e6,0)}M USD</option>`).join("");
+    $("instNote").textContent=`欧易共 ${inst.length} 个 USDT 永续合约`;
+    const have=new Set(rows.map(r=>r.symbol));
+    $("hotSyms").innerHTML='<span class="hint">热门：</span>'+inst.filter(i=>!have.has(i.id)&&i.kind==="crypto").slice(0,12).map(i=>`<button class="btn" style="height:26px;font-size:12px" onclick="addSym('${esc(i.id)}')">＋ ${esc(i.base)}</button>`).join("");
+  }catch(e){$("instNote").textContent="合约列表加载失败";}
+}
+const STK_EV={earnings:"财报",dividend:"除息",split:"拆股 / 合股"};
+function stockCell(st){if(!st)return'<div><span class="tag mid">美股</span></div>';
+  const ev=(st.events||[]).map(e=>`${STK_EV[e.type]||e.type} ${esc(e.date)}`).join("、");
+  return `<div style="margin-top:3px"><span class="tag mid">美股</span> <span class="dim" style="font-size:11px">${esc(st.label)}</span></div>
+    ${st.state!=="regular"&&st.next_open?`<div class="dim" style="font-size:10.5px">下次开盘 ${sgt(st.next_open)}</div>`:""}
+    <div class="dim" style="font-size:10.5px">${ev?"即将："+ev:"没有录入财报 / 除息 / 拆股日"}</div>${st.calendar_missing?'<div class="warn" style="font-size:10.5px">美股假期表没覆盖这一年</div>':""}`;}
+function stockEventsPanel(rows){const st=rows.filter(r=>r.kind==="stock");if(!st.length)return"";
+  const all=st.flatMap(r=>(r.stock&&r.stock.events||[]));
+  return `<div class="pn mt"><div class="ph"><span class="ic">◷</span><h3>美股事件（人工录入） <i>(Earnings / Dividend / Split)</i></h3></div>
+    <p class="note" style="margin:0 0 8px">欧易没有提供财报 / 分红 / 拆股日的接口，免费可靠的数据源也没有，先人工录入（美东日期）。
+    财报前一天 12:00 ~ 后一天 12:00、除息当天：只减仓不加仓；拆股 / 合股前后各一天：暂停挂新单，之后要重启按新价格重建网格。
+    欧易公告的合约面值变更（拆股常见）会自动识别。</p>
+    <div class="row" style="gap:6px;flex-wrap:wrap"><select id="seSym">${st.map(r=>`<option>${esc(r.symbol)}</option>`).join("")}</select>
+      <select id="seType"><option value="earnings">财报</option><option value="dividend">除息</option><option value="split">拆股 / 合股</option></select>
+      <input id="seDate" type="date"><input id="seNote" placeholder="备注（可不填）" style="width:180px"><button class="btn pri" onclick="seAdd()">添加</button></div>
+    ${all.length?`<table class="mt"><tr><th>品种</th><th>类型</th><th>日期（美东）</th><th>备注</th><th></th></tr>${all.map(e=>`<tr><td class="m">${esc(e.symbol.replace("-USDT-SWAP",""))}</td><td>${STK_EV[e.type]}</td><td class="m">${esc(e.date)}</td><td>${esc(e.note||"")}</td>
+      <td class="r"><button class="btn" onclick="seDel('${esc(e.symbol)}','${esc(e.type)}','${esc(e.date)}')">删除</button></td></tr>`).join("")}</table>`:'<div class="empty">还没有录入</div>'}</div>`;}
+async function seAdd(){try{const r=await api("/api/stock_events",{symbol:$("seSym").value,type:$("seType").value,date:$("seDate").value,note:$("seNote").value});toast(r.msg,"ok");loadSymbols();}catch(e){toast(e.message,"bad");}}
+async function seDel(symbol,type,date){try{await api("/api/stock_events",{op:"remove",symbol,type,date});loadSymbols();}catch(e){toast(e.message,"bad");}}
+async function addSym(id){
+  let v=(id||$("symAdd").value||"").trim().toUpperCase();if(!v)return;
+  if(!v.includes("-"))v=v+"-USDT-SWAP";
+  try{const r=await api("/api/symbols/add",{symbol:v});toast(r.msg,"ok");$("symAdd").value="";await poll();loadSymbols();}catch(e){toast(e.message,"bad");}
+}
+async function symRemove(sym){if(!await confirmBox(`移除 ${esc(sym)}？`,"不再研究和交易这个币种。已积累的数据保留，以后重新添加可以继续用。","移除",true))return;
+  try{const r=await api("/api/symbols/remove",{symbol:sym});toast(r.msg,"ok");await poll();loadSymbols();}catch(e){toast(e.message,"bad");}}
+const SCF=[["target_step_pct","目标格距 %",0.10,"一买一卖之间想赚的价差，低于成本下限会被拒绝"],["levels","每侧最多几档",2,""],
+  ["usdt_per_level","每档金额 USDT",20,"按合约最小数量取整，实际可能更小"],["max_inventory_usdt","单边库存上限 USDT",60,"包括挂单全部成交后的敞口"],
+  ["max_hold_s","最长持仓 秒",300,"到期停止同向加仓、在盘口挂减仓单"],["exit_grace_s","到期后再等 秒",30,"还没退出就用只减仓市价单"]];
+async function symStrategy(sym){
+  const rows=(await api("/api/symbols")).symbols,r=rows.find(x=>x.symbol===sym)||{},cur=r.scalp||{};let mode=r.strategy||"grid";
+  const val=k=>{const e=$("sc_"+k);return e?+e.value:undefined;};
+  const params=()=>Object.fromEntries(SCF.map(([k])=>[k,val(k)]));
+  const body=()=>`<div class="seg mb"><button data-m="grid" class="${mode==="grid"?"on":""}">网格（默认）</button><button data-m="scalp" class="${mode==="scalp"?"on":""}">超短周期（实验）</button></div>
+    ${mode==="grid"?`<p>按「设置与密钥」里的网格参数和该币种的优化参数运行（宽网格，成交间隔较长）。</p>`
+    :`<p class="hint">贴着当前盘口挂少量买卖单，几秒到几分钟完成一轮。<b>成交频率、持仓时长和能不能赚钱都要靠运行记录验证</b>，下面只是按当前价格和保守费率（0.02% / 0.05%，未核实）的估算。只能手动启动模拟盘，不参与自动选币。</p>
+      <div class="grid c2" style="gap:8px">${SCF.map(([k,l,d,h])=>`<label class="f"><span>${l}</span><input type="number" step="any" id="sc_${k}" value="${cur[k]??d}" oninput="scPrev('${esc(sym)}')"><small class="dim">${h}</small></label>`).join("")}</div>
+      <div id="scPv" class="mt"></div>`}`;
+  const p=confirmBox(`${esc(sym)} 交易方式`,body(),"保存",false);
+  const bind=()=>document.querySelectorAll("#mBody .seg button").forEach(b=>b.onclick=()=>{mode=b.dataset.m;$("mBody").innerHTML=body();bind();if(mode==="scalp")scPrev(sym);});
+  bind();if(mode==="scalp")scPrev(sym);
+  const ps=mode==="scalp"?null:null;
+  if(!await p)return;
+  try{const r2=await api("/api/symbols/strategy",{symbol:sym,strategy:mode,scalp:mode==="scalp"?S.scParams:undefined});toast(r2.msg,"ok");loadSymbols();}catch(e){toast(e.message,"bad");}
+}
+let scT=null;
+function scPrev(sym){clearTimeout(scT);scT=setTimeout(async()=>{
+  const ps=Object.fromEntries(SCF.map(([k])=>[k,+(($("sc_"+k)||{}).value||0)]));S.scParams=ps;
+  try{const v=await api(`/api/scalp/preview?symbol=${encodeURIComponent(sym)}&params=${encodeURIComponent(JSON.stringify(ps))}`);
+    $("scPv").innerHTML=v.ok?`<div class="vd good" style="padding:8px 10px"><div class="dot"></div><div style="font-size:12.5px;line-height:1.7">
+      目标 ${v.target_step_pct}% → 取整后实际格距 <b>${fx(v.actual_step_pct,4)}%</b>（${v.step}）${v.widened?'<span class="warn">（已按成本下限扩大）</span>':""}<br>
+      每档 ${v.qty} 张 ≈ ${fx(v.notional,2)} USDT，每侧 ${v.levels} 档，最大敞口 ${fx(v.max_exposure,0)} USDT<br>
+      每轮毛价差 ${fx(v.gross_round,4)} − 手续费 ${fx(v.fee_round,4)} → 预计净 <b class="${cl(v.net_round)}">${sg(v.net_round,4)}</b> USDT（成本下限 ${fx(v.cost_floor_pct,4)}%）
+      ${(v.notes||[]).map(n=>`<br><span class="warn">· ${esc(n)}</span>`).join("")}</div></div>`
+      :`<div class="vd bad" style="padding:8px 10px"><div class="dot"></div><div style="font-size:12.5px">${esc(v.reason)}</div></div>`;
+  }catch(e){$("scPv").innerHTML=`<div class="empty">${esc(e.message)}</div>`;}},300);}
+async function adoptSug(sym){
+  if(!await confirmBox(`采用 ${esc(sym)} 的新参数建议？`,"正在运行的模拟盘会用新参数重启。<b>风险周期不变</b>（盈亏接着算），但会开始新的验证会话：之前的运行记录不算新参数的证据。","采用"))return;
+  try{const r=await api("/api/symbols/adopt_suggestion",{symbol:sym});toast(r.msg,"ok");loadSymbols();}catch(e){toast(e.message,"bad");}}
+async function symStart(sym){if(!await confirmBox(`启动 ${esc(sym)} 模拟盘？`,`在欧易模拟交易里运行 ${esc(sym)} 网格（不花真钱）。启动时会撤销该币种所有挂单、调整到网格初始仓位。<br>你手动启动的，自动选币不会把它停掉。`,"启动"))return;
+  try{await api("/api/bot/start",{symbol:sym,mode:"demo"});toast(`正在启动 ${sym} 模拟盘…`,"ok");setTimeout(loadSymbols,1500);}catch(e){toast(e.message,"bad");}}
+async function symStop(sym,mode){S._keep=false;if(!await confirmBox(`停止 ${esc(sym)} 的${MCN[mode]}？`,`撤销该币种全部挂单，保留当前持仓。停止后自动选币不会再自动启动它，直到你手动启动一次。<label style="display:block;margin-top:10px;font-size:12.5px"><input type="checkbox" onchange="S._keep=this.checked"> 维护停止：<b>保留风险周期</b>（盈亏和止损额度接着算；用于升级 / 回滚，之后再启动会接着这个周期）</label>`,"停止"))return;
+  try{await api("/api/bot/stop",{symbol:sym,mode,close:false,keep_cycle:!!S._keep});toast("已发送停止指令","ok");setTimeout(loadSymbols,1500);}catch(e){toast(e.message,"bad");}}
+async function savePf(){try{const r=await api("/api/portfolio",{auto_trade:$("pfAuto").checked,auto_stocks:$("pfStocks").checked,max_trading:+$("pfMax").value,max_total_loss_usdt:+$("pfLoss").value});
+  toast(r.msg,"ok");loadSymbols();}catch(e){toast(e.message,"bad");}}
+
+// ================================================================ 设置
+function keyForm(mode,k){
+  return `<label class="f"><span>API KEY</span><input type="password" id="k_${mode}_key" autocomplete="off" placeholder="${k.set?"已填写，重新填写会覆盖":"粘贴 API Key"}"></label>
+    <label class="f"><span>SECRET KEY</span><input type="password" id="k_${mode}_sec" autocomplete="off" placeholder="粘贴 Secret Key"></label>
+    <label class="f"><span>PASSPHRASE（创建 API 时自己设的密码）</span><input type="password" id="k_${mode}_pass" autocomplete="off" placeholder="输入 Passphrase"></label>
+    <div class="row"><button class="btn pri" onclick="saveKeys('${mode}')">保存密钥</button><button class="btn" onclick="testKeys('${mode}')" ${k.set?"":"disabled"}>测试连接</button></div>`;
+}
+async function loadSettings(){
+  const d=await api("/api/settings");
+  [["demo","kDemo","kDemoSt"],["live","kLive","kLiveSt"]].forEach(([m,el,stEl])=>{const k=d.keys[m];
+    $(stEl).innerHTML=k.set?`<span class="tag ok">已填写 ${esc(k.hint)}</span>`:'<span class="tag mid">未填写</span>';$(el).innerHTML=keyForm(m,k);});
+  const p=d.prefs;
+  $("prefForm").innerHTML=`<label class="sw"><input type="checkbox" id="pAuto" ${p.auto?"checked":""}><span>自动更新研究结果</span></label>
+    <label class="sw"><input type="checkbox" id="pResumeLive" ${p.resume_live?"checked":""}><span>实盘意外退出后自动恢复</span><small>模拟盘默认自动恢复；实盘默认不自动恢复，需要你确认后再打开</small></label>
+    ${[["sentiment","多因子分析"],["backtest","策略回测"],["optimize","参数优化"]].map(([k,n])=>`<label class="f"><span>${n}：每几分钟（最快 5）</span><input type="number" step="1" min="5" id="pE_${k}" value="${Math.round(p.every_h[k]*60)}"></label>`).join("")}
+    <button class="btn pri" onclick="savePrefs()">保存</button>`;
+  const ov=d.override_demo||{},ok=Object.keys(ov);
+  $("ovWarn").style.display=ok.length?"":"none";
+  $("ovWarn").innerHTML=ok.length?`<div class="vd warn" style="padding:8px 12px"><div class="dot"></div><div style="font-size:12.5px">模拟盘正在使用自动优化的参数（${ok.map(k=>esc(PNAME[k]||k)).join("、")}），会覆盖下面同名设置。可在「学习中心」删除。</div></div>`:"";
+  $("setForm").innerHTML=d.fields.map(f=>f.type==="bool"
+    ?`<label class="sw"><input type="checkbox" data-k="${f.key}" data-t="bool" ${f.value?"checked":""}><span>${esc(f.name)}</span><small>${esc(f.help)}</small></label>`
+    :`<label class="f"><span>${esc(f.name)} <small>${esc(f.help)}</small></span><input type="${f.type==="str"?"text":"number"}" step="any" data-k="${f.key}" data-t="${f.type}" value="${esc(f.value??"")}"></label>`).join("");
+}
+async function saveSettings(){const values={};document.querySelectorAll("#setForm [data-k]").forEach(i=>values[i.dataset.k]=i.dataset.t==="bool"?i.checked:i.value);
+  try{const r=await api("/api/settings",{values});toast(r.msg,"ok");S.assess=null;loadSettings();}catch(e){toast(e.message,"bad");}}
+async function savePrefs(){const every_h={};["sentiment","backtest","optimize"].forEach(k=>every_h[k]=(+$("pE_"+k).value)/60);
+  try{const r=await api("/api/prefs",{auto:$("pAuto").checked,resume_live:$("pResumeLive").checked,every_h});toast(r.msg,"ok");poll();}catch(e){toast(e.message,"bad");}}
+async function saveKeys(mode){
+  const body={mode,api_key:$(`k_${mode}_key`).value,secret:$(`k_${mode}_sec`).value,passphrase:$(`k_${mode}_pass`).value};
+  try{await api("/api/keys",body);toast("密钥已保存，可以点「测试连接」检查。","ok");loadSettings();poll();}catch(e){toast(e.message,"bad");}
+}
+async function testKeys(mode){toast(`正在连接欧易${MCN[mode]}…`);try{const r=await api("/api/keys/test",{mode});toast(r.msg,"ok");}catch(e){toast(e.message,"bad");}}
+
+// ================================================================ 交易总览
+const OVC=["#22d3ee","#2dd4a7","#f59e0b","#a78bfa","#f43f5e","#60a5fa","#f472b6","#84cc16","#fb923c","#94a3b8","#14b8a6","#e879f9","#facc15","#38bdf8","#c084fc"];
+const STCN={running:["ok","运行中"],starting:["cy","启动中"],stopping:["mid","停止中"],needs_review:["bad","需要核对"],cleanup_failed:["bad","收尾失败"],idle:["","未运行"]};
+function openSym(sym,mode){S.sym===sym?null:setSym(sym);if(mode){S.mode=mode;S.modePinned=true;}syncMode();go("monitor");}
+function allocBar(rows,key,unit){
+  const xs=rows.map((r,i)=>({r,c:OVC[i%OVC.length],v:Math.abs(r[key]||0)})).filter(x=>x.v>0),tot=xs.reduce((a,x)=>a+x.v,0);
+  if(!tot)return`<div class="empty" style="padding:18px">${key==="pos_notional"?"目前所有币种都没有持仓（网格挂单还没成交，或刚好在中性位置）":"交易重启后显示（新版本才上报这项数据）"}</div>`;
+  return`<div class="alloc">${xs.map(x=>`<div style="width:${x.v/tot*100}%;background:${x.c}" title="${esc(x.r.base)} ${fx(x.v,0)} ${unit}（${fx(x.v/tot*100,1)}%）" onclick="openSym('${esc(x.r.symbol)}','${x.r.mode||""}')"></div>`).join("")}</div>
+    <div class="lg">${xs.sort((a,b)=>b.v-a.v).map(x=>`<span><i style="background:${x.c}"></i>${esc(x.r.base)}${x.r.mode==="live"?"·实盘":""} <b style="color:var(--text)">${fx(x.v/tot*100,1)}%</b> <span class="dim">${fx(x.v,0)} ${unit}${key==="pos_notional"&&x.r.pos_notional?(x.r.pos_notional>0?" 多":" 空"):""}</span></span>`).join("")}</div>
+    <div class="hint" style="margin-top:6px">合计 ${fx(tot,0)} ${unit}${key==="pos_notional"?`，多头 ${fx(rows.filter(r=>r.pos_notional>0).reduce((a,r)=>a+r.pos_notional,0),0)} / 空头 ${fx(-rows.filter(r=>r.pos_notional<0).reduce((a,r)=>a+r.pos_notional,0),0)}`:""}</div>`;
+}
+function ovStory(r,share){
+  if(!r.mode)return r.demo_ok?"综合判断合格，开着自动选币时会自动开始模拟盘。":`没有在交易。${esc(r.demo_why||r.headline||"")}`;
+  if(r.state==="needs_review")return`<span class="neg">已停止，需要你核对：${esc(r.review||"")}</span>`;
+  if(r.exit_reason==="exchange_down")return`<span class="warn">欧易长时间不可用（系统繁忙 / 维护），已停下；服务端冷却 10 分钟后自动重试，重启时会先核对挂单和持仓。</span>`;
+  if(r.state==="cleanup_failed")return`<span class="neg">停止时没有收尾完成：${esc(r.cleanup_error||"")}。请到欧易 App 检查。</span>`;
+  const t0=r.cycle_started||r.started,run=t0?dur(S.ov.now-t0):"—",parts=[];
+  parts.push(`本轮已运行 ${run}，网格成交 ${r.fills??0} 次${r.fills?`，策略盈亏 <b class="${cl(r.pnl)}">${sg(r.pnl)}</b> USDT（手续费 ${fx(r.fees,2)}）`
+    :r.pnl?`，还没有新成交，盈亏 ${sg(r.pnl)} 来自现有持仓的价格变化`:"，还在等第一笔成交"}`);
+  if(r.pos)parts.push(`持仓 ${sg(r.pos,2)} 张${r.pos_notional!=null?`（约 ${fx(Math.abs(r.pos_notional),0)} USDT，${r.pos>0?"多":"空"}，占全部持仓 ${fx(share,0)}%）`:""}`);
+  else parts.push("目前没有持仓");
+  if(r.plan&&r.price){const p=(r.price-r.plan[0])/(r.plan[1]-r.plan[0])*100;parts.push(p<0||p>100?`<span class="warn">价格已在网格区间外</span>`:`价格在网格区间 ${fx(p,0)}% 位置`);}
+  if(r.health&&!["ok","blocked"].includes(r.health))parts.unshift(`<span class="neg">${esc(r.health_why)}</span>`);
+  if(r.scalp){const x=r.scalp,m=x.metrics||{};parts.push(`超短周期：完整往返 ${m.round_trips??0} 次${m.hold_p50!=null?`，持仓时长中位 ${fx(m.hold_p50,0)} 秒`:""}，库存 ${sg(x.inv,2)} 张`);
+    if(x.pause)parts.push(`<span class="warn">暂停新增风险：${esc(x.pause)}</span>`);}
+  if(r.block)parts.push(`<span class="warn">暂停加仓：${esc(r.block)}</span>`);
+  if(r.shadow_pnl!=null&&r.fills>=5)parts.push(`真实行情估算 ${sg(r.shadow_pnl)}`);
+  return parts.join("；")+"。";
+}
+async function loadOverview(){
+  let d;try{d=await api("/api/overview");}catch(e){$("ovCards").innerHTML=`<div class="empty">${esc(e.message)}</div>`;return;}
+  S.ov=d;const rows=d.rows,act=rows.filter(r=>r.mode),run=rows.filter(r=>r.running),bad=rows.filter(r=>["needs_review","cleanup_failed"].includes(r.state)||(r.health&&!["ok","blocked"].includes(r.health)));
+  const sum=(xs,k)=>xs.reduce((a,r)=>a+(r[k]||0),0),demo=act.filter(r=>r.mode==="demo"),lv=act.filter(r=>r.mode==="live");
+  const posTot=sum(act.map(r=>({v:Math.abs(r.pos_notional||0)})),"v");
+  $("ovMsg").innerHTML=d.portfolio_msg?`<div class="vd bad mb" style="padding:10px 14px"><div class="dot"></div><div>${esc(d.portfolio_msg)}</div></div>`:"";
+  const pf=d.portfolio,dp=sum(demo,"pnl");
+  $("ovKpi").innerHTML=[
+    kp("运行中 (RUNNING)",`${run.length}<small> / ${new Set(rows.map(r=>r.symbol)).size} 个币种</small>`,`模拟盘 ${demo.filter(r=>r.running).length} · 实盘 ${lv.filter(r=>r.running).length}`,"▶"),
+    kp("模拟盘合计盈亏",demo.length?`<span class="${cl(dp)}">${sg(dp)}</span>`:"—",`组合止损 −${fx(pf.max_total_loss_usdt,0)}，还剩 ${fx(pf.max_total_loss_usdt+Math.min(dp,0),0)}`,"↗"),
+    kp("实盘合计盈亏",lv.length?`<span class="${cl(sum(lv,"pnl"))}">${sg(sum(lv,"pnl"))}</span>`:"—",lv.length?"":"没有实盘在运行","₿"),
+    kp("合计持仓价值",fx(posTot,0)+"<small> USDT</small>",`最坏情况可能到 ${fx(sum(act,"max_notional"),0)} USDT`,"▣"),
+    kp("成交 / 挂单",`${sum(act,"fills")}<small> 次</small>`,`当前挂单 ${sum(act,"orders")} 个`,"⇄"),
+    kp("需要处理",bad.length?`<span class="neg">${bad.length}</span>`:'<span class="pos">0</span>',bad.length?bad.map(r=>r.base).join("、"):"一切正常","⚠")].join("");
+  $("ovPos").innerHTML=allocBar(act,"pos_notional","USDT");
+  $("ovMax").innerHTML=allocBar(act.filter(r=>r.running),"max_notional","USDT");
+  const mx=Math.max(1e-9,...act.map(r=>Math.abs(r.pnl||0)));
+  $("ovPnl").innerHTML=act.length?act.slice().sort((a,b)=>(b.pnl||0)-(a.pnl||0)).map(r=>{const w=Math.abs(r.pnl||0)/mx*50;
+    return`<div class="row" style="gap:8px;margin:4px 0;cursor:pointer" onclick="openSym('${esc(r.symbol)}','${r.mode}')"><span class="m" style="width:92px;font-size:12px">${esc(r.base)}${r.mode==="live"?'<span class="neg"> 实</span>':""}</span>
+      <div style="flex:1;position:relative;height:14px;background:var(--bg2);border-radius:3px"><div style="position:absolute;left:50%;top:0;bottom:0;width:1px;background:var(--line2)"></div>
+      <div style="position:absolute;top:2px;bottom:2px;${(r.pnl||0)>=0?`left:50%`:`right:50%`};width:${w}%;background:${(r.pnl||0)>=0?"var(--green)":"var(--red)"};border-radius:2px"></div></div>
+      <span class="m ${cl(r.pnl)}" style="width:80px;text-align:right;font-size:12px">${sg(r.pnl,3)}</span></div>`;}).join(""):'<div class="empty" style="padding:18px">还没有交易在运行</div>';
+  const order=r=>(r.state==="needs_review"||r.state==="cleanup_failed"||(r.health&&!["ok","blocked"].includes(r.health))?0:r.running?1:2);
+  const cards=rows.slice().sort((a,b)=>order(a)-order(b)||Math.abs(b.pnl||0)-Math.abs(a.pnl||0));
+  $("ovCards").innerHTML=cards.map(r=>{const t=STCN[r.state]||STCN[r.running?"running":"idle"],lvl=LV[r.level]||LV.info;
+    const share=posTot?Math.abs(r.pos_notional||0)/posTot*100:0;
+    const rp=r.plan&&r.price?Math.max(0,Math.min(100,(r.price-r.plan[0])/(r.plan[1]-r.plan[0])*100)):null;
+    return`<div class="pn ovc ${r.mode?"":"idle"} ${order(r)===0?"alert":""}" onclick="openSym('${esc(r.symbol)}','${r.mode||""}')">
+      <div class="hd"><b>${esc(r.base)}</b>${r.strategy==="scalp"?'<span class="tag mid">超短</span>':""}${r.mode?`<span class="tag ${r.mode==="live"?"bad":"cy"}">${r.mode==="live"?"实盘":"模拟盘"}</span>`:""}<span class="tag ${t[0]}">${t[1]}</span>
+        <div class="r">${r.last!=null?fx(r.last,r.last<1?5:r.last<100?3:1):"—"}<div class="${cl(r.chg)}" style="font-size:11px">${r.chg!=null?sg(r.chg,2,"%")+" 24h":""}</div></div></div>
+      ${r.mode?`<div class="row" style="gap:10px;align-items:baseline"><span class="pl ${cl(r.pnl)}">${sg(r.pnl)}</span><span class="muted m" style="font-size:11px">USDT 策略盈亏</span>
+        <span class="tag ${lvl[0]}" style="margin-left:auto">${lvl[1]}</span></div>
+      <div class="kv"><div>持仓<span class="${cl(r.pos)}">${sg(r.pos,2)} 张</span></div><div>持仓价值<span>${r.pos_notional!=null?fx(Math.abs(r.pos_notional),0):"—"}</span></div><div>持仓占比<span>${fx(share,1)}%</span></div>
+        <div title="网格单整格成交的次数，不含调仓市价单和部分成交；不是交易所的成交笔数">网格成交<span>${r.fills??"—"} 次</span></div><div>挂单<span>${r.orders??"—"} 个</span></div><div>本轮运行<span>${(r.cycle_started||r.started)?dur(d.now-(r.cycle_started||r.started)):"—"}</span></div>
+        <div>手续费<span>${fx(r.fees,2)}</span></div><div>影子估算<span class="${cl(r.shadow_pnl)}">${sg(r.shadow_pnl)}</span></div><div>行情<span>${esc(r.regime||"—")}</span></div></div>
+      ${rp!=null?`<div><div class="rng"><i style="left:calc(${rp}% - 1px)"></i></div><div class="row m dim" style="justify-content:space-between;font-size:10.5px;margin-top:3px"><span>${fx(r.plan[0],r.plan[0]<1?5:2)}</span><span>${r.plan[2]} 格</span><span>${fx(r.plan[1],r.plan[1]<1?5:2)}</span></div></div>`:""}`
+      :`<div class="row"><span class="tag ${lvl[0]}">${lvl[1]}</span></div>`}
+      <div class="txt">${ovStory(r,share)}</div></div>`;}).join("");
+  $("ovTime").textContent=`每 5 秒刷新 · ${new Date().toLocaleTimeString()}`;
+}
+
+// ================================================================ 金融事件
+const SRC_CN={bls_nfp:"BLS 非农日程",bls_cpi:"BLS CPI 日程",fomc_calendar:"美联储 FOMC 日历",bea_schedule:"BEA 发布日程",
+  whitehouse_news:"白宫新闻 RSS",whitehouse_actions:"白宫总统行动 RSS",fed_monetary:"美联储货币政策 RSS",sec_press:"SEC 新闻稿 RSS",
+  fed_speeches:"美联储官员讲话 RSS",sec_statements:"SEC 声明 / 讲话 RSS",bea_news:"BEA 新闻 RSS",whitehouse:"白宫",
+  release_nfp:"BLS 就业报告发布页",release_cpi:"BLS CPI 发布页",release_fomc_decision:"美联储决议声明页",
+  release_bea_rss:"BEA 新闻 RSS（找发布页）",news_bodies:"新闻官方原文补抓",release_pce:"BEA PCE 发布页",release_gdp:"BEA GDP 发布页"};
+const srcName=k=>SRC_CN[k]||(k&&k.startsWith("body_")?"原文补抓 "+k.slice(5):k);
+const sgt=ms=>ms?new Date(ms).toLocaleString("zh-CN",{timeZone:"Asia/Singapore",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit"}):"—";
+const cdown=(ms,now)=>{const d=(ms-now)/1000;if(d<=0)return d>-600?"刚刚公布":"已过";const h=Math.floor(d/3600),m=Math.floor(d%3600/60);return h>=48?`${Math.floor(h/24)} 天后`:h?`${h} 小时 ${m} 分后`:`${m} 分 ${Math.floor(d%60)} 秒后`;};
+function srcState(x,now){
+  if(!x.last_check)return["","初始化"];
+  if(x.backoff_until&&x.backoff_until>now)return["bad",`失败，退避到 ${sgt(x.backoff_until)}`];
+  if(x.state==="failed")return["bad","失败"];if(x.state==="parse_failed")return["bad","解析失败"];
+  const stale=x.stale_s!=null&&x.last_ok&&now-x.last_ok>x.stale_s*1000;            // 阈值由服务端统一给出（events_worker.stale_after_s）
+  if(stale)return["warn","过期（太久没成功检查）"];
+  return x.state==="ok_new"?["ok","正常，有新内容"]:["ok","正常，没有新内容"];
+}
+async function loadEvents(){
+  const el=$("evBody");let d;
+  try{d=await api("/api/events");}catch(e){el.innerHTML=`<h3>金融事件</h3><div class="sec"><span class="chip bad">读取失败</span> ${esc(e.message)}　<button onclick="loadEvents()">重试</button></div>`;return;}
+  const now=d.now,w=d.worker||{},pol=d.policy||{},T=d.types||{};
+  if(d.error){                                    // 事件库读不了：明确显示故障，不当成「还没有记录」
+    el.innerHTML=`<h3>金融事件</h3><div class="sec"><span class="chip bad">事件库读取失败</span> ${esc(d.error)}
+      <p class="note">这不是「没有事件」：日历、结果和来源状态现在都看不到。交易执行者用自己保存的最近一次有效快照判断保护，不受页面影响。</p>
+      ${pol.state==="error"?`<p class="note"><span class="chip bad">配置读取失败</span> 事件保护配置文件也读不了（${esc(pol.error||"")}）。</p>`:""}
+      <button onclick="loadEvents()">重试</button></div>`;return;}
+  const wstate=w.age_ms==null?["warn","采集进程还没启动（服务端会自动拉起）"]:w.age_ms>60e3?["bad",`采集进程心跳已停 ${Math.round(w.age_ms/1000)} 秒`]:["ok","采集进程正常"];
+  const anyProtect=(pol.protect||[]).length>0&&pol.enabled;
+  const polChip=pol.state==="error"?["bad","保护配置读取失败：状态未知"]:anyProtect?["warn","部分模拟盘已开启保护"]:["info","全部仅观察：不改变任何订单"];
+  const win=d.window||[-120,600];
+  const fmtF=f=>Object.entries(f||{}).filter(([k])=>k!=="prior_revisions"&&k!=="not_published_rule").map(([k,v])=>`${k}=${v}`).join("，");
+  const resCell=e=>{const r=e.result;const sp=T[e.type]||{};
+    if(!sp.protectable&&!(sp.required||[]).length)return'<span class="muted">本期只观察</span>';
+    if(r&&r.valid)return`<span class="chip ok">已取得</span> <span class="muted">${esc(fmtF(r.fields))}</span>${sp.protectable?"":' <span class="muted">（只观察，不进保护）</span>'}`;
+    if(!sp.protectable)return e.scheduled_at>now?'<span class="muted">未公布（只观察）</span>':r?`<span class="chip bad">解析未通过</span> <span class="muted">${esc([...(r.errors||[]),...(r.missing||[]).map(x=>"缺 "+x)].join("；"))}</span>`:'<span class="chip warn">等待公布值（只观察）</span>';
+    if(e.scheduled_at>now)return'<span class="muted">未公布</span>';
+    const ack=(d.acks||{})[e.cal_id];
+    if(r&&!r.valid)return`<span class="chip bad">解析未通过</span> <span class="muted">${esc([...(r.errors||[]),...(r.missing||[]).map(x=>"缺 "+x)].join("；"))}</span>${ack?' <span class="chip info">已人工核对</span>':` <button onclick="evAck('${esc(e.cal_id)}')">人工核对…</button>`}`;
+    return now-e.scheduled_at<win[1]*1000?'<span class="chip warn">等待公布值</span>':`<span class="chip bad">公布值未取得</span>${ack?' <span class="chip info">已人工核对</span>':` <button onclick="evAck('${esc(e.cal_id)}')">人工核对…</button>`}`;};
+  const stCell=e=>e.status==="canceled"?'<span class="chip bad">已取消</span>':e.status==="rescheduled"?`<span class="chip warn" title="${esc(e.reason||"")}">改期</span>`:'<span class="chip">正常</span>';
+  const up=(d.upcoming||[]).filter(e=>e.scheduled_at>=now-6*3600e3);
+  const evTag=e=>e.is_backfill?'<span class="chip">历史基线</span>':e.revision>1?'<span class="chip warn">修订</span>':e.kind==="release"&&!e.valid?'<span class="chip bad">解析失败</span>':'<span class="chip info">新事件</span>';
+  el.innerHTML=`<div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h3 style="margin:0">金融事件 <span class="muted" style="font-size:12px;font-weight:400">官方免费来源 · 新加坡时间</span></h3>
+      <div><span class="chip ${wstate[0]}">${wstate[1]}</span> <span class="chip ${w.calendar_verified_at&&now-w.calendar_verified_at<24*3600e3?"ok":"warn"}">日历核验 ${w.calendar_verified_at?sgt(w.calendar_verified_at):"还没有"}</span>
+      <span class="chip ${polChip[0]}">${polChip[1]}</span></div></div>
+    <p class="note">来源：BLS（非农、CPI）、美联储（FOMC 日历、货币政策新闻、决议声明、官员讲话）、BEA（PCE、GDP 日程和公布值，只观察）、白宫新闻和总统行动、SEC 新闻稿和声明 / 讲话。不接推特等社交平台、不接收费数据。官方页面没有「市场预期」，所以不计算「超预期」；新闻关键词只表示相关，方向一律显示「不确定」。</p>
+    <div class="sec"><h3>即将公布</h3>${up.length?`<table><tr><th>事件</th><th>报告期</th><th>新加坡时间</th><th>倒计时</th><th>保护窗口</th><th>状态</th><th>结果</th></tr>
+      ${up.slice(0,25).map(e=>{const sp=T[e.type]||{};return`<tr><td>${esc(sp.name||e.type)}<div class="muted" style="font-size:11.5px">${esc(sp.agency||"")}</div></td><td>${esc(e.ref_period)}</td><td>${sgt(e.scheduled_at)}</td><td>${cdown(e.scheduled_at,now)}</td>
+        <td>${sp.protectable?`${Math.abs(win[0]/60)} 分钟前 ~ ${win[1]/60} 分钟后${anyProtect?"":"（仅观察）"}`:'<span class="muted">本期只观察</span>'}</td><td>${stCell(e)}</td><td>${resCell(e)}</td></tr>`;}).join("")}</table>`
+      :`<div class="note">${w.calendar_verified_at?"未来两周没有已登记的重要事件。":"日历还没有同步成功（采集进程启动后几分钟内完成）。"}</div>`}</div>
+    <div class="grid2">
+      <div class="sec"><h3>交易保护状态</h3>${(d.guards||[]).length?`<table><tr><th>币种</th><th>方式</th><th>模式</th><th>状态</th><th></th></tr>
+        ${d.guards.map(g=>`<tr><td>${esc(g.symbol.replace("-USDT-SWAP",""))}<div class="muted" style="font-size:11.5px">${g.environment==="live"?"实盘":"模拟盘"}</div></td><td>${g.strategy==="scalp"?"超短":"网格"}</td>
+          <td>${g.event_mode==="protect"?'<span class="chip warn">保护</span>':'<span class="chip">仅观察</span>'}</td>
+          <td style="font-size:12.5px">${g.block?`<span class="chip bad">限制加仓</span> ${esc(g.block)}${g.resume_at?`<div class="muted">最早恢复 ${sgt(g.resume_at)}</div>`:""}${(g.unmet||[]).length?`<div class="muted">还差：${esc(g.unmet.join("；"))}</div>`:""}`
+            :(g.would||[]).length?`<span class="chip info">本来会保护</span> <span class="muted">${esc(g.would.join("、"))}（观察模式，没改订单）</span>`:'<span class="chip ok">无事件影响</span>'}
+            ${g.next_event?`<div class="muted">下一个：${esc((T[g.next_event.type]||{}).name||g.next_event.type)} ${sgt(g.next_event.scheduled_at)}</div>`:""}</td>
+          <td>${g.environment==="demo"?`<button ${g.event_mode==="protect"?"":'class="on"'} onclick="evMode('${esc(g.symbol)}','observation')">观察</button> <button ${g.event_mode==="protect"?'class="on"':""} onclick="evMode('${esc(g.symbol)}','protect')">保护</button>`:'<span class="muted">实盘暂不开放</span>'}</td></tr>`).join("")}</table>`
+        :'<div class="note">没有正在运行的交易。</div>'}
+        <p class="note">保护期间：停止新增敞口、撤掉会增加敞口的挂单；止损、对账、减仓和你的停止操作照常。恢复需要：窗口结束、本次结果取得并通过校验、行情新鲜、订单对账完成。</p></div>
+      <div class="sec"><h3>来源健康</h3><table><tr><th>来源</th><th>状态</th><th>最近成功</th><th>最近新内容</th></tr>
+        ${(d.sources||[]).map(x=>{const st=srcState(x,now);return`<tr><td>${esc(srcName(x.source))}</td><td><span class="chip ${st[0]}">${st[1]}</span>${x.error?`<div class="muted" style="font-size:11.5px">${esc(x.error)}</div>`:""}</td><td>${sgt(x.last_ok)}</td><td>${sgt(x.last_new)}</td></tr>`;}).join("")||'<tr><td colspan="4" class="muted">还没有检查记录</td></tr>'}</table>
+        ${d.latency&&d.latency.schedule_to_receive_ms?`<p class="note">延迟（本机测量）：官方<b>计划</b>公布时间 → 首次收到 P50 / P95 / P99 = ${["p50","p95","p99"].map(k=>d.latency.schedule_to_receive_ms[k]==null?"—":Math.round(d.latency.schedule_to_receive_ms[k]/1000)+" 秒").join(" / ")}（${d.latency.schedule_to_receive_ms.n} 个样本；官方页面不给实际发布时刻，计划时间不等于实测发布时间）；解析 P95 ${d.latency.parse_ms.p95==null?"—":d.latency.parse_ms.p95+" 毫秒"}。没有毫秒级到达承诺。</p>`:""}
+        ${d.maintenance?`<p class="note"><span class="chip warn">维护中</span> ${esc(d.maintenance.why||"升级 / 回滚进行中")}：暂不自动拉起交易。</p>`:""}
+        ${d.policy&&d.policy.state==="error"?`<p class="note"><span class="chip bad">配置读取失败</span> 事件保护配置文件读不了（${esc(d.policy.error||"")}）：已启用保护的交易沿用上次有效配置并暂停新增敞口。</p>`:""}</div></div>
+    ${reactSec(d,T)}
+    <div class="sec"><h3>最新事件</h3>${(d.latest||[]).length?`<table><tr><th>标签</th><th>标题</th><th>来源</th><th>公布时间</th><th>首次收到</th><th>类别</th></tr>
+      ${d.latest.slice(0,40).map(e=>`<tr class="ev-row" tabindex="0" onclick="evDetail('${esc(e.event_id)}')" onkeydown="if(event.key==='Enter')evDetail('${esc(e.event_id)}')"><td>${evTag(e)}</td><td>${esc(e.title)}</td><td>${esc(srcName(e.source))}</td>
+        <td>${e.source_published_at?sgt(e.source_published_at):e.scheduled_at?`<span class="muted">计划 ${sgt(e.scheduled_at)}</span>`:'<span class="muted">来源时间未知</span>'}</td><td>${sgt(e.first_received_at)}</td><td>${(e.categories||[]).map(c=>`<span class="chip">${esc(c)}</span>`).join("")}${e.doc_type&&e.kind==="news"?`<span class="chip">${esc(e.doc_type)}</span>`:""}</td></tr>`).join("")}</table>`
+      :'<div class="note">还没有事件记录。第一次采集到的近期新闻会标为「历史基线」，不当作刚发布。</div>'}</div>`;
+}
+function reactSec(d,T){
+  const rs=d.reactions||[],sm=d.reactions_summary||{};
+  const pc=x=>x==null?"—":`<span class="${x>0?"pos":x<0?"neg":""}">${x>0?"+":""}${(x*100).toFixed(2)}%</span>`;
+  const fx=f=>Object.entries(f||{}).filter(([k])=>k!=="prior_revisions"&&k!=="not_published_rule").map(([k,v])=>`${k}=${v}`).join("，");
+  const sum=Object.entries(sm).map(([i,o])=>`${esc(i.replace("-USDT-SWAP",""))}：${o.n} 次，前 15 分钟方向在之后 1 小时延续 ${Math.round(o.cont_rate_60*100)}%、4 小时延续 ${Math.round(o.cont_rate_240*100)}%（平均 ${pc(o.mean_240)}）`).join("；");
+  return`<div class="sec"><h3>发布后币价反应 <span class="muted" style="font-size:12px;font-weight:400">只记录，不参与交易</span></h3>
+    <p class="note">每个事件公布 4 小时后，用欧易公开 K 线记下 BTC / ETH 的反应，用来检验「看前 15 分钟方向」有没有规律。样本少的时候不能下结论（CPI、非农一年各 12 次）。${sum?"<br>目前："+sum:""}</p>
+    ${d.reactions_error?`<p class="note"><span class="chip bad">读取失败</span> ${esc(d.reactions_error)}</p>`:""}
+    ${rs.length?`<table><tr><th>事件</th><th>报告期</th><th>公布时间</th><th>币种</th><th>公布值</th><th>前 1 小时</th><th>5 分钟</th><th>15 分钟</th><th>1 小时</th><th>4 小时</th><th>前 15 分钟方向之后 4 小时</th></tr>
+      ${rs.slice(0,30).map(r=>`<tr><td>${esc((T[r.type]||{}).name||r.type)}</td><td>${esc(r.ref_period||"")}</td><td>${sgt(r.scheduled_at)}</td><td>${esc(r.inst.replace("-USDT-SWAP",""))}</td>
+        <td class="muted" style="font-size:11.5px">${r.result&&r.result.valid?esc(fx(r.result.fields)):r.ack&&r.result?esc(fx(r.result.fields))+' <span class="chip" title="'+esc(r.ack.reason||"")+'">人工核对</span>':"—"}</td>
+        ${r.missing?`<td colspan="6" class="muted">没取到完整行情：${esc(r.missing)}</td>`:`<td>${pc(r.pre_60)}</td><td>${pc(r.ret_5)}</td><td>${pc(r.ret_15)}</td><td>${pc(r.ret_60)}</td><td>${pc(r.ret_240)}</td>
+        <td>${r.dir_15?`${r.dir_15>0?"涨":"跌"} → ${r.follow_240>0?'<span class="pos">延续</span>':'<span class="neg">反转</span>'} ${pc(r.follow_240)}`:'<span class="muted">没动</span>'}</td>`}</tr>`).join("")}</table>`
+      :'<div class="note">还没有记录：事件公布 4 个多小时后自动补记（最多补最近 30 天）。</div>'}</div>`;
+}
+const DIRC={1:["pos","偏涨 ▲"],"-1":["neg","偏跌 ▼"],0:["muted","震荡 / 不明"]};
+function dirTag(d,label){if(d==null)return`<span class="muted">${esc(label||"数据不足")}</span>`;const c=DIRC[d];return`<b class="${c[0]}">${c[1]}</b>`;}
+function vChip(tr,h){const t=(tr||{})[h];if(!t)return'<span class="muted">—</span>';const v=t.verdict;
+  return`<span class="chip ${v.level==="good"?"ok":v.level==="bad"?"bad":v.level==="warn"?"warn":""}" title="之后 ${h} 小时；平均每次 ${t.mean==null?"—":(t.mean*100).toFixed(2)+"%"}${t.n_eff!=null&&t.n_eff<t.n?`；样本相关，折算后约 ${Math.round(t.n_eff)} 个有效样本`:""}">${h} 小时：${esc(v.text)}</span>`;}
+async function loadDirection(){
+  const el=$("dirBody");let d;
+  try{d=await api("/api/direction");}catch(e){el.innerHTML=`<div class="pn"><span class="chip bad">读取失败</span> ${esc(e.message)} <button onclick="loadDirection()">重试</button></div>`;return;}
+  const pc=x=>x==null?"—":`<span class="${x>0?"pos":x<0?"neg":""}">${x>0?"+":""}${(x*100).toFixed(1)}%</span>`;
+  const ok=(d.symbols||[]).filter(s=>!s.error);
+  const cnt=k=>ok.filter(s=>s.trend.dir===k).length;
+  const ev=d.events||{},nx=ev.next;
+  const rs=Object.entries(ev.reactions||{}).map(([i,o])=>`${esc(i.replace("-USDT-SWAP",""))} ${o.n} 次：前 15 分钟方向之后 4 小时延续 ${Math.round(o.cont_rate_240*100)}%`).join("；");
+  el.innerHTML=`<div class="pn"><div class="ph"><span class="ic">➚</span><h3>方向看板 <i>(Direction &amp; Evidence)</i></h3><div class="r">每 2 分钟重新计算 · ${sgt(d.t)}</div></div>
+    <p class="note" style="margin:0">这里把程序现有的方向判断放在一起，<b>每一种都附上它过去的真实命中率</b>：只用当时已经收盘的数据做判断，再看之后 4 小时 / 24 小时真实涨跌，样本不重叠。
+      命中率和 50% 的差别统计上不显著，就标「和抛硬币差不多」。<b>「综合方向」只采用有依据的判断</b>；没有就直接写「没有可靠方向」——这本身就是有用的结论：现在不该押方向。<br>
+      标准已经收紧两点：① 趋势判断常常连续多次同方向，相邻样本的对错也相关，样本数按相关程度折算后再检验；② 页面同时比较 ${d.method&&d.method.tests||"多"} 组结果（币种 × 2 种判断 × 2 个周期），碰巧有一两组「显著」很正常，所以每组要 p &lt; ${d.method&&d.method.alpha?d.method.alpha.toFixed(4):"0.05/组数"} 才算有依据。即使标了「有一定依据」，也只是概率上略有优势，不保证。</p></div>
+  <div class="grid k6 mt">${[
+    kp("趋势偏涨",`<span class="pos">${cnt(1)}</span>`,"1 小时 EMA + ADX","▲"),
+    kp("趋势偏跌",`<span class="neg">${cnt(-1)}</span>`,"1 小时 EMA + ADX","▼"),
+    kp("震荡 / 不明",`${cnt(0)}`,"ADX 不够，没有明显趋势","≈"),
+    kp("有可靠综合方向",`${ok.filter(s=>s.overall.dir).length}<small> / ${ok.length}</small>`,"历史命中率显著高于 50% 的才算","✓"),
+    kp("下一个重要事件",nx?`<span style="font-size:17px">${esc(nx.type.toUpperCase())} ${esc(nx.ref_period||"")}</span>`:"—",nx?sgt(nx.scheduled_at):"","◷"),
+    kp("事件后方向记录",`${Object.values(ev.reactions||{}).reduce((a,o)=>a+o.n,0)}<small> 条</small>`,"样本少时不能下结论","≋")].join("")}</div>
+  <div class="pn mt"><table><tr><th>币种</th><th class="r">价格</th><th class="r">24 小时</th><th class="r">7 天</th><th>趋势（1 小时 EMA20/50 + ADX）</th><th>多因子模型（模拟盘信号）</th><th>综合方向</th></tr>
+    ${(d.symbols||[]).map(s=>s.error?`<tr><td>${esc(s.symbol.replace("-USDT-SWAP",""))}</td><td colspan="6" class="muted">${esc(s.error)}</td></tr>`
+      :`<tr><td><b>${esc(s.symbol.replace("-USDT-SWAP",""))}</b>${s.kind==="stock"?' <span class="tag mid" title="美股永续：没有多因子信号，只看趋势">美股</span>':""}</td><td class="r m">${s.price}</td><td class="r">${pc(s.chg_24h)}</td><td class="r">${pc(s.chg_7d)}</td>
+        <td>${dirTag(s.trend.dir,s.trend.label)} <span class="muted" style="font-size:11.5px">ADX ${s.trend.adx==null?"—":s.trend.adx.toFixed(0)}（≥${s.trend.adx_thr} 才算有趋势）</span>
+          <div style="margin-top:4px">${vChip(s.trend.track,"4")} ${vChip(s.trend.track,"24")}</div><div class="muted" style="font-size:11px">按最近 ${s.trend.days} 天行情检验</div></td>
+        <td>${s.model?`${dirTag(s.model.dir,s.model.label)} <span class="muted" style="font-size:11.5px">原始分 ${esc(s.model.raw||"—")} · 信心 ${esc(s.model.confidence||"—")}</span>
+          <div style="margin-top:4px">${vChip(s.model.track,"4")} ${vChip(s.model.track,"24")}</div><div class="muted" style="font-size:11px">信号记录从 ${sgt(s.model.since)} 开始${(()=>{const c=s.model.coverage;if(!c||!c.span)return"";return `，有记录 ${c.hours} / ${c.span} 小时${c.missing?`（缺 ${c.missing} 小时${c.gaps&&c.gaps.length?"，最长："+c.gaps.slice(0,2).map(g=>`${sgt(g.from)} 起 ${g.hours} 小时`).join("、"):""}）`:""}`;})()}</div>`:'<span class="muted">没有模拟盘信号记录</span>'}</td>
+        <td><span class="chip ${s.overall.level==="good"?"ok":s.overall.level==="warn"?"warn":""}">${s.overall.dir?(s.overall.dir>0?"偏涨 ▲":"偏跌 ▼"):"没有可靠方向"}</span><div class="muted" style="font-size:11.5px;margin-top:4px">${esc(s.overall.text)}</div></td></tr>`).join("")}</table></div>
+  <div class="pn mt"><div class="ph"><span class="ic">◷</span><h3>重大事件后的方向 <i>(Event Reaction)</i></h3></div>
+    <p class="note" style="margin:0">宏观数据（CPI、非农、美联储议息）公布后，程序会记下前 15 分钟的方向在之后是延续还是反转。官方数据没有「市场预期」，所以不按数字本身判断涨跌。
+      ${rs?"目前记录："+rs+"。":"还没有记录。"}详细记录在「金融事件」页。</p>
+    <p class="note"><b>历史检验（2021–2026 年 186 次 CPI / 非农 / 美联储议息）</b>：发布后 15 分钟的波动约是普通日子的 3 倍、1 小时振幅约 2 倍——所以事件前后暂停加仓是有道理的；
+      但「前 15 分钟往哪边走，之后 4 小时就跟着走」的延续率 BTC 49%、ETH 55%，扣掉手续费和滑点后都是亏的，而且不同年份规律相反（BTC 2024 年 66%，2025 年 29%）。
+      <b>结论：事件适合用来避险，不适合用来押方向。</b></p></div>`;
+}
+async function evDetail(id){
+  try{const d=await api(`/api/events/detail?id=${encodeURIComponent(id)}`);const r=d.revisions[d.revisions.length-1];
+    await confirmBox(esc(r.title),`<div style="font-size:12.5px;line-height:1.7">来源：${esc(r.source)} · 修订 ${r.revision}/${d.revisions.length}${r.is_backfill?" · 历史基线":""}<br>
+      公布：${r.source_published_at?sgt(r.source_published_at):r.scheduled_at?`计划 ${sgt(r.scheduled_at)}（官方没有给实际发布时刻）`:"来源时间未知"} · 首次收到：${sgt(r.first_received_at)} · 可用：${sgt(r.available_at)}<br>
+      ${r.canonical_url?`原文：<a href="${esc(r.canonical_url)}" target="_blank" rel="noopener noreferrer">${esc(r.canonical_url)}</a><br>`:""}
+      ${r.fields?`字段：<code>${esc(JSON.stringify(r.fields))}</code><br>`:""}${(r.errors||[]).length?`<span class="neg">问题：${esc(r.errors.join("；"))}</span><br>`:""}
+      类别：${esc((r.categories||[]).join("、")||"—")}（关键词命中只表示相关；方向：不确定）</div>
+      ${d.body&&d.body.status==="ok"?`<div style="margin-top:8px"><span class="chip ok">官方原文（链接页）</span> <span class="muted">${d.body.chars} 字${d.body.extracted?"":"，没认出正文区域，是整页文字"} · 抓取 ${sgt(d.body.fetched_at)}</span></div>
+        <pre style="white-space:pre-wrap;max-height:260px;overflow:auto;font-size:11.5px;margin-top:6px">${esc(d.body.text.slice(0,8000))}</pre>`
+      :`${d.body?`<div style="margin-top:8px"><span class="chip warn">仅 RSS 内容</span> <span class="muted">原文${d.body.status==="pending"?"还没抓取（后台按顺序补抓）":"未采集："+esc(d.body.error||d.body.status)}；下面只是 RSS 里的摘要 / 内容，不是完整原文</span></div>`:""}
+        ${d.raw_text?`<pre style="white-space:pre-wrap;max-height:260px;overflow:auto;font-size:11.5px;margin-top:8px">${esc(d.raw_text.slice(0,6000))}</pre>`:""}`}`,"关闭",false);
+  }catch(e){toast(e.message,"bad");}
+}
+async function evMode(sym,mode){
+  const msg=mode==="protect"?`把 ${esc(sym)} 模拟盘改为「保护」：重要定时事件（非农、CPI、FOMC 决议）前 2 分钟到后 10 分钟停止新增敞口、撤掉加仓挂单。止损、对账、减仓照常。会开始新的验证会话，风险周期不变。`
+    :`把 ${esc(sym)} 模拟盘改回「仅观察」。已经生效的保护不会马上解除，要等条件满足。`;
+  if(!await confirmBox("事件保护模式",msg,"确认"))return;
+  try{const r=await api("/api/events/policy",{environment:"demo",symbol:sym,mode});toast(r.msg,"ok");loadEvents();}catch(e){toast(e.message,"bad");}
+}
+async function evAck(cid){
+  const body=`<p style="font-size:13px">只有在你已经到官方网站核对过这次发布（或确认这次发布不会来）时才这样做。核对记录会保存。</p><label class="f"><span>核对结果和原因</span><input type="text" id="ackWhy" autocomplete="off"></label>`;
+  let why="";if(!await confirmBox(`人工核对 ${esc(cid)}`,body,"保存",false,()=>{why=($("ackWhy")||{}).value||"";return why.trim().length>=4||(toast("请写明原因（至少 4 个字）","bad"),false);}))return;
+  try{const r=await api("/api/events/ack",{cal_id:cid,reason:why});toast(r.msg,"ok");loadEvents();}catch(e){toast(e.message,"bad");}
+}
+
+// ================================================================ 启动
+(async()=>{
+  if(typeof Chart==="undefined")toast("图表组件没加载出来（需要联网），其他功能不受影响","bad");
+  await poll();const h=location.hash.slice(1);go(h&&$("p-"+h)?h:"monitor");
+  setInterval(poll,2000);setInterval(pollLogs,1000);
+  setInterval(()=>{if(S.page==="symbols")loadSymbols();},15000);
+  setInterval(()=>{if(S.page==="overview"&&!document.hidden)loadOverview();},5000);
+  setInterval(()=>{if(S.page==="events"&&!document.hidden)loadEvents();},5000);
+  setInterval(()=>{if(S.page==="direction"&&!document.hidden)loadDirection();},60000);
+  setInterval(()=>{S.assess=null;if(S.page==="monitor")loadMonitor();if(S.page==="verdict")loadVerdict();if(S.page==="learn"){loadResearch();loadLearn();}},60000);
+  setInterval(()=>{if(S.page==="verdict")renderSchedule();},5000);
+})();
+</script>
+</body>
+</html>

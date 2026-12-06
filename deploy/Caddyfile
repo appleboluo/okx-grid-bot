@@ -1,0 +1,9 @@
+# 网页端：自动申请 / 续期 HTTPS 证书（Let's Encrypt），转给本机的登录网关
+__DOMAINS__ {
+	encode gzip
+	header Strict-Transport-Security "max-age=31536000"
+	reverse_proxy 127.0.0.1:8770
+	log {
+		output file /var/log/caddy/okx-grid-access.log
+	}
+}

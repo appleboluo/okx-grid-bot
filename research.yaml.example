@@ -1,0 +1,49 @@
+# 自学习研究配置（复制成 research.yaml 才生效；不放进 config.yaml，不改变交易策略指纹）
+# 不包含任何密钥。研究结果只用于「研究影子」，不会改交易参数、不会启停交易。
+auto_enabled: false            # true = 满足触发条件时自动排队研究（默认关闭）
+execution_scope: research_shadow
+target:
+  horizon_h: 24                # 预测：决策时刻起未来 24 小时收益方向（首期固定）
+data:
+  min_price_coverage: 0.95     # 价格小时覆盖率下限，不够就不训练
+  min_factor_coverage: 0.6     # 单个因子覆盖不够就禁用这个因子
+  max_stale_h: 3
+  min_matured_samples: 504     # 至少 21 天已成熟的标签
+split:
+  outer_folds: 4               # 外层滚动检验折数（评价「选择流程」）
+  test_hours: 168              # 每折检验 7 天
+  holdout_hours: 168           # 最后 7 天作为保留区间，只看一次
+  gap_hours: 0                 # 训练和检验之间额外间隔（标签重叠已按真实起止清除）
+  inner_valid_hours: 168       # 内层验证块（筛因子、选 L2 只在这里）
+factors:
+  min_abs_ic: 0.02
+  min_stability: 0.6           # 训练期分块里 IC 同号的比例
+  max_corr: 0.8                # 高于这个相关性视为重复，只留 |IC| 更大的
+  max_factors: 6
+  stability_blocks: 4
+model:
+  l2: [1.0, 5.0, 20.0]         # 逻辑回归正则强度候选
+cost:                          # 离线成本假设（不调用账户费率接口）
+  maker: 0.0002
+  taker: 0.0005
+  slippage_pct: 0.03
+  stress_mult: 2.0             # 压力场景费用倍数
+strategy:                      # 执行估计用的网格上下文（白名单字段）
+  grid_count: 10
+  range_pct: 8.0
+  usdt_per_grid: 20
+  threshold: 0.3
+  capital: 1000
+budget:
+  max_trials: 200
+  max_wall_s: 900
+  max_runs_per_day: 4
+promotion:                     # 看结果之前就定好的门槛
+  min_holdout: 72
+  min_common: 72               # 前向比较的最少共同成熟样本
+  min_span_h: 72
+  margin_ic: 0.01
+  require_measured: true       # 前向证据只认本机实际接收的数据
+trigger:
+  min_new_matured: 24
+  cooldown_h: 24

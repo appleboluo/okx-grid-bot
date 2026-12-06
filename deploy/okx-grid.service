@@ -1,0 +1,20 @@
+[Unit]
+Description=OKX 网格量化服务端（自动研究 + 交易守护）
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=__USER__
+WorkingDirectory=__DIR__
+Environment=PYTHONUNBUFFERED=1 PYTHONWARNINGS=ignore PYTHONIOENCODING=utf-8
+ExecStart=__DIR__/.venv/bin/python server.py
+Restart=always
+RestartSec=10
+# 只结束服务端本身；交易程序是独立进程，服务端重启时继续运行。
+# ⚠️ systemctl stop / restart okx-grid 不会停止交易、不会撤单平仓。停止交易请在客户端点「停止」。
+# 服务器关机 / 重启时，交易程序收到 SIGTERM，按 config.yaml 的 run.on_signal 收尾（默认撤单、保留持仓），
+# 开机后服务端会把它们自动恢复，并接着原来的风险周期核对账本。
+KillMode=process
+
+[Install]
+WantedBy=multi-user.target

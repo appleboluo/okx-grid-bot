@@ -1,0 +1,8 @@
+{
+  "host": "你的服务器公网 IP",
+  "user": "admin",
+  "key": "~/.ssh/okx_server",
+  "remote_dir": "/home/admin/okx_grid_bot",
+  "remote_port": 8765,
+  "domain": ""
+}

@@ -1,0 +1,23 @@
+# 密钥和连接配置：绝对不要提交
+config.yaml
+config_override_*.yaml
+client.json
+research.yaml
+events_policy.json
+.env*
+*.pem
+*.key
+
+# 运行时数据、日志、结果
+data/
+logs/
+backtest_results/
+backups/
+RELEASE
+.deploy_manifest
+
+# Python / 系统
+.venv
+__pycache__/
+*.pyc
+.DS_Store

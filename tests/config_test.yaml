@@ -1,0 +1,167 @@
+# =====================================================================
+#  OKX 永续合约网格机器人 v2 —— 配置文件
+#  # 号后面是说明文字。冒号后面要有一个空格，例如  grid_count: 20
+# =====================================================================
+
+# ---------- 1. API 密钥（申请方法见 README.md）----------
+# 密钥 = 账户钥匙，不要发给任何人！实盘 API 绝对不要开「提现」权限
+api:
+  demo:                       # 模拟盘（先用这个）
+    api_key: "在这里填模拟盘 API Key"
+    secret: "在这里填模拟盘 Secret Key"
+    passphrase: "在这里填你创建 API 时设的密码"
+  live:                       # 实盘（真钱）
+    api_key: ""
+    secret: ""
+    passphrase: ""
+
+# ---------- 2. 交易品种 ----------
+symbol: "BTC-USDT-SWAP"       # 和欧易 App 上的写法一样，例如 ETH-USDT-SWAP
+
+# ---------- 3. 网格 ----------
+grid:
+  # 区间怎么定：
+  #   atr   = 按最近波动幅度自动定（推荐）：区间 = 当前价 ± range_atr_mult × ATR
+  #   pct   = 当前价上下各 range_pct %
+  #   fixed = 用下面的 lower_price / upper_price
+  range_mode: "atr"
+  range_atr_mult: 8           # ATR 倍数。越大区间越宽、越不容易冲出去，但每格利润变薄
+  atr_period: 14              # ATR 计算周期（用 trend → timeframe 的 K 线）
+  range_pct: 8
+  lower_price: 0
+  upper_price: 0
+
+  grid_count: 20              # 格子数（2~200）
+  min_step_pct: 0.15          # 每格最小间距 %。波动太小时会自动减少格子，防止利润被手续费吃光
+  spacing: "arithmetic"       # arithmetic 等差 / geometric 等比
+  direction: "neutral"        # neutral 中性（推荐）/ long 做多 / short 做空
+  usdt_per_grid: 20           # 每格仓位价值（USDT）
+
+leverage: 3                   # 杠杆，新手 1~3
+margin_mode: "cross"          # cross 全仓 / isolated 逐仓
+
+# ---------- 4. 趋势过滤（升级 1）----------
+# ADX 衡量"趋势有多强"，EMA 均线判断方向
+trend:
+  enabled: true
+  timeframe: "1h"             # 用几小时的 K 线判断趋势：15m / 1h / 4h
+  ema_fast: 20
+  ema_slow: 50
+  adx_period: 14
+  adx_threshold: 25           # ADX 高于这个值 = 有趋势（20 敏感，30 迟钝）
+  adx_exit_gap: 5             # ADX 回落到 (threshold - gap) 以下才算趋势结束，防止反复横跳
+  # 识别到趋势后怎么做：
+  #   pause   = 不再逆势加仓（跌势不再接多、涨势不再加空），已有持仓等反弹平掉
+  #   flatten = 立刻全部平仓，等趋势结束再重建网格
+  on_trend: "pause"
+
+# ---------- 5. 区间跟随（升级 4）----------
+follow:
+  enabled: true               # 价格冲出区间时：true = 以新价格重建网格 / false = 直接止损停机
+  max_rebuilds_per_day: 4     # 24 小时内最多重建几次，超过就停机（防止极端行情反复亏损）
+
+# ---------- 6. 资金费率偏向（升级 5）----------
+funding:
+  enabled: true
+  threshold: 0.0003           # 资金费率绝对值超过 0.03% 时才偏向
+  bias_grids: 2               # 偏向几格（费率为正 → 偏空收费；为负 → 偏多收费）
+
+# ---------- 7. 多因子方向判断（免费数据源）----------
+# 综合 9 个因子打分（-1 偏空 ~ +1 偏多），决定网格做多 / 做空 / 中性
+# 只在 grid → direction 为 neutral 时生效
+sentiment:
+  enabled: true
+  # switch = 倾向分超过阈值时整个切换成做多/做空网格（方向感最强）
+  # tilt   = 只把网格往倾向方向偏移几格（更温和）
+  mode: "switch"
+  threshold: 0.30             # 倾向分 ≥ +0.30 做多，≤ -0.30 做空
+  exit_threshold: 0.10        # 倾向分回落到 ±0.10 以内才恢复中性（防止来回切换）
+  min_hold_hours: 12          # 换方向后至少保持多少小时（每次换向都有手续费成本）
+  tilt_grids: 4               # tilt 模式下最多偏移几格
+  window_hours: 168           # 因子和「最近多少小时」比较（168 = 7 天）
+  smooth_hours: 3             # 平滑，减少噪音
+  weights:                    # 各因子基础权重，0 = 不用这个因子
+    fear_greed: 1             # 恐惧贪婪指数（反向）
+    retail_ratio: 1           # 散户多空人数比（反向）
+    top_trader: 1             # 大户多空持仓比（顺向）
+    taker_flow: 1             # 主动买卖力量（顺向）
+    oi_price: 0.5             # 持仓量变化+价格（确认）
+    funding: 1                # 资金费率（反向）
+    basis: 1                  # 期现价差（反向）
+    liquidation: 1            # 爆仓数据（反向）
+    options_pc: 0.5           # 期权看涨/看跌持仓比（反向，仅 BTC/ETH）
+  # 因子体检：每小时用最近 30 天检查每个因子还灵不灵，自动调整权重
+  #   有效的（IC 高）权重放大到最多 2 倍；失效的（IC ≤ 0）权重降为 0
+  adaptive: true
+  adaptive_window_hours: 720  # 用最近多少小时检验（720 = 30 天）
+  adaptive_min_samples: 240   # 至少积累多少小时数据才开始调权重（之前用基础权重）
+  adaptive_ic_ref: 0.05       # IC 达到这个值 = 权重 1 倍
+
+# ---------- 7b. 持续学习 ----------
+learning:
+  # 机器学习方向模型：从数据里学会怎么组合 9 个因子 + 价格特征判断方向，每天滚动重新训练。
+  # 新模型必须在最近 7 天的留出数据上胜过旧模型才会替换；模型觉得没把握时输出 0（保持中性）
+  model: true
+  train_days: 60              # 用最近多少天的数据训练
+  holdout_days: 7             # 留出最近多少天做「考试」（新旧模型比较）
+  retrain_hours: 24           # 多久重新训练一次
+  half_life_days: 20          # 越新的数据权重越大（半衰期）
+  l2: 5.0                     # 正则化强度，越大越保守、越不容易过拟合
+
+  # 战绩护栏：记录每次方向判断，24 小时后核对对错。
+  # 最近 7 天命中率低于 45% → 自动暂停方向判断（改回中性网格），回升到 52% 以上再恢复
+  governor: true
+  governor_min_samples: 48
+  governor_pause_below: 0.45
+  governor_resume_above: 0.52
+  governor_window_days: 7
+
+  # 定期自动优化：运行时每隔几天在后台跑一次「三关参数优化」
+  #   模拟盘：通过检验就自动采用   实盘：只给建议，需要你确认（启动实盘时 / 菜单 6）
+  auto_optimize: true
+  optimize_every_days: 7
+
+# ---------- 8. 风控 ----------
+risk:
+  stop_loss_buffer_pct: 2     # 价格超出区间多少 % 时触发（重建网格或止损，看 follow 设置）
+  max_loss_usdt: 50           # 总亏损达到这个数就全部平仓停机。0 = 不启用（不建议）
+  take_profit_usdt: 0         # 总盈利达到这个数就平仓停机。0 = 不启用
+  max_position_usdt: 600      # 网格最坏情况持仓价值超过这个数，拒绝启动
+
+# ---------- 9. 实盘运行（升级 3：WebSocket 实时推送）----------
+run:
+  reconcile_seconds: 20       # 每隔多少秒用 REST 接口和交易所对一次账（防止推送丢失）
+  post_only: true             # 网格单只做挂单方（maker），保证按挂单费率成交，绝不意外吃单
+  # 影子账户：运行时同时用欧易「正式盘」的真实逐笔成交，按保守规则另记一本账，
+  # 用来估算「同样的策略在实盘大概能赚多少」（模拟盘撮合偏宽松，收益通常偏高）
+  shadow: true
+  shadow_fill_through_pct: 0.02   # 影子账户的穿价要求（%），含义同 backtest → fill_through_pct
+
+# ---------- 10. 回测（升级 6）----------
+backtest:
+  days: 60                    # 回测天数
+  timeframe: "5m"             # 回测用的 K 线周期，越小越准
+  initial_capital: 1000       # 本金（USDT）
+  maker_fee: 0.0002           # 挂单手续费 0.02%
+  taker_fee: 0.0005           # 吃单手续费 0.05%
+  slippage_pct: 0.03          # 市价单滑点 %
+  strict_fill: true           # true = 价格必须穿过挂单价才算成交（更保守、更接近真实）
+  # 排队模型：价格要「穿过」挂单价多少 % 才算成交。
+  # 真实交易所里你的挂单前面可能排着很多人，价格只碰到你的价位时常常轮不到你。
+  # 0 = 理想情况（和模拟盘差不多，偏乐观）；0.02 = 适中；0.05 = 很保守
+  fill_through_pct: 0.02
+  data_file: ""               # 留空 = 自动下载。也可填之前下载的 csv 路径
+
+# ---------- 11. 参数优化（升级 6）----------
+# 程序会把下面每种组合都回测一遍。前 70% 的数据用来挑参数（训练），
+# 后 30% 的数据用来检验（验证）—— 只在训练期好看、验证期亏钱的参数，大概率是"过拟合"，不可信
+optimize:
+  train_ratio: 0.7
+  walk_forward_folds: 4       # 滚动验证分几轮（0 = 不做）
+  params:
+    grid.grid_count: [10, 20]
+    grid.range_atr_mult: [5, 8, 12]
+    trend.enabled: [true, false]
+    trend.adx_threshold: [20, 30]
+    sentiment.enabled: [true, false]
+    sentiment.threshold: [0.2, 0.35]

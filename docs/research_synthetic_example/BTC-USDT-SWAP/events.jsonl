@@ -1,0 +1,6 @@
+{"t": 1793500179359, "kind": "run_started", "symbol": "BTC-USDT-SWAP", "run_id": "run-20261101022939-f51029", "snapshot_id": "snap-aa9535abd460a233"}
+{"t": 1793500179502, "kind": "lifecycle", "symbol": "BTC-USDT-SWAP", "pipeline_id": "pl-ebed9d4168276fe4", "state": "shadow", "why": "保留区间和成本检验通过，进入研究影子前向验证"}
+{"t": 1793500179504, "kind": "run_finished", "symbol": "BTC-USDT-SWAP", "run_id": "run-20261101022939-f51029", "job_status": "completed", "validation_status": "eligible_for_forward", "reasons": []}
+{"t": 1793500179776, "kind": "forward_compare", "symbol": "BTC-USDT-SWAP", "pipeline_id": "pl-ebed9d4168276fe4", "status": "eligible_for_research_promotion", "why": "前向 IC +0.653 优于加权基线 -0.071", "against": "baseline-weighted", "common": 264}
+{"t": 1793500179778, "kind": "lifecycle", "symbol": "BTC-USDT-SWAP", "pipeline_id": "pl-ebed9d4168276fe4", "state": "champion", "why": "合成示例：前向比较通过"}
+{"t": 1793500179778, "kind": "promoted", "symbol": "BTC-USDT-SWAP", "pipeline_id": "pl-ebed9d4168276fe4", "prev": null, "why": "合成示例：前向比较通过"}
