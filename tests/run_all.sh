@@ -77,5 +77,6 @@ run test_web_audit_fixes.py
 run test_trade_audit_fixes.py
 run test_sim_audit_fixes.py
 run test_method_versions.py
+run test_trend_follow_20261213.py
 [ $fail -eq 0 ] && echo "全部通过。" || echo "有测试没通过，见上面的输出。"
 exit $fail

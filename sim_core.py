@@ -125,6 +125,9 @@ class SimCore:
         if ev == "flatten":
             acc.market_to(0, price)
             self.log(ts, f"进入{eng.regime_cn()}，清仓观望 @ {price:,.6g}")
+        elif ev == "follow":
+            acc.market_to(eng.build(price, self.last_rate, ts), price)
+            self.log(ts, f"进入{eng.regime_cn()}，切换顺势单边网格 @ {price:,.6g}")
         elif ev == "pause":
             self.log(ts, f"进入{eng.regime_cn()}，暂停逆势加仓")
         elif ev == "resume":

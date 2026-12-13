@@ -377,7 +377,7 @@ def summary_row(res):
         "网格成交": f"{a.fills} 次",
         "手续费": f"-{a.fees:,.2f}",
         "资金费": f"{-a.funding:+,.2f}",
-        "重建/暂停": f"{res['engine'].stats['rebuild']} / {res['engine'].stats['pause'] + res['engine'].stats['flatten']}",
+        "重建/暂停": f"{res['engine'].stats['rebuild']} / {res['engine'].stats['pause'] + res['engine'].stats['flatten'] + res['engine'].stats.get('follow', 0)}",
         "情绪换向": f"{res['engine'].stats['rebias']} 次",
         "提前停止": res["stop_reason"] or "无",
     }
@@ -397,7 +397,7 @@ def _latest_json(cfg, res, base, cols, sens, sent, ev_rows, tpath, chart):
         a, st = r["acc"], r["engine"].stats
         return {"name": name, "pnl": r["pnl"], "ret": r["ret"], "max_dd": r["max_dd"], "fills": a.fills,
                 "fees": a.fees, "funding": -a.funding, "rebuild": st["rebuild"],
-                "pause": st["pause"] + st["flatten"], "rebias": st["rebias"], "stop": r["stop_reason"] or ""}
+                "pause": st["pause"] + st["flatten"] + st.get("follow", 0), "rebias": st["rebias"], "stop": r["stop_reason"] or ""}
     trades = sorted(res["trades"], key=lambda t: t[0])
     return {
         "created": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "symbol": cfg.get("symbol"),

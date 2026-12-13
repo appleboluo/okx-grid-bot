@@ -378,7 +378,7 @@ function chart(id,labels,sets,opt){
         tooltip:{backgroundColor:"#0b121b",borderColor:"#263243",borderWidth:1}},
       scales:{x:{ticks:{color:G.tick,maxTicksLimit:7,font:G.font},grid:{color:G.grid}},y:{ticks:{color:G.tick,font:G.font},grid:{color:G.grid}}}},opt||{})});
 }
-const PNAME={"grid.grid_count":"格子数","grid.range_atr_mult":"区间宽度（ATR 倍数）","trend.enabled":"趋势过滤","trend.adx_threshold":"趋势强度阈值",
+const PNAME={"grid.grid_count":"格子数","grid.range_atr_mult":"区间宽度（ATR 倍数）","trend.enabled":"趋势过滤","trend.timeframe":"趋势周期","trend.adx_threshold":"趋势强度阈值","trend.on_trend":"趋势处理",
   "sentiment.enabled":"多因子方向判断","sentiment.threshold":"因子阈值","grid.usdt_per_grid":"每格仓位","leverage":"杠杆"};
 const pv=v=>typeof v==="boolean"?(v?"开":"关"):v;
 const every=h=>h<1?`${Math.round(h*60)} 分钟`:`${+h.toFixed(1)} 小时`;

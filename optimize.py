@@ -18,9 +18,9 @@ from backtest import load_data, prepare, prepare_sentiment, simulate
 from common import BASE_DIR, ConfigError, pad, strategy_fingerprint, method_fingerprint, write_latest, safe_sym
 
 SHORT = {"grid.grid_count": "格数", "grid.range_atr_mult": "ATR倍数", "trend.enabled": "趋势过滤",
-         "trend.adx_threshold": "ADX", "trend.on_trend": "趋势处理", "sentiment.enabled": "多因子",
-         "sentiment.threshold": "因子阈值", "sentiment.mode": "因子模式", "grid.usdt_per_grid": "每格U",
-         "sentiment.adaptive": "体检", "follow.enabled": "跟随"}
+         "trend.timeframe": "趋势周期", "trend.adx_threshold": "ADX", "trend.on_trend": "趋势处理",
+         "sentiment.enabled": "多因子", "sentiment.threshold": "因子阈值", "sentiment.mode": "因子模式",
+         "grid.usdt_per_grid": "每格U", "sentiment.adaptive": "体检", "follow.enabled": "跟随"}
 SENT_ENGINE_KEYS = {"enabled", "mode", "threshold", "exit_threshold", "min_hold_hours", "tilt_grids"}
 
 

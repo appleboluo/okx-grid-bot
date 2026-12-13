@@ -1554,6 +1554,12 @@ class LiveRunner:
         elif ev == "flatten":
             self.info(f"识别到{eng.regime_cn()}：撤单并平仓观望")
             await self._clear_and_move(0, "撤单并平仓观望")
+        elif ev == "follow":
+            target = eng.build(self.price, await self.okx.funding_rate(), int(time.time() * 1000))
+            self.info(f"📈📉 识别到{eng.regime_cn()}：切换顺势单边网格")
+            print(eng.describe(self.price, self.okx.coin, self.contracts))
+            await self._clear_and_move(target, "切换顺势单边网格")
+            self.need_sync = True
         elif ev == "resume":
             target = eng.resume(self.price, await self.okx.funding_rate(), int(time.time() * 1000))
             if target is None:

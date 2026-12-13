@@ -44,8 +44,8 @@ class GridEngine:
             raise ConfigError("grid.direction 只能填 neutral / long / short")
         self.trend_on = bool(self.t.get("enabled", True))
         self.on_trend = self.t.get("on_trend", "pause")
-        if self.on_trend not in ("pause", "flatten"):
-            raise ConfigError("trend.on_trend 只能填 pause 或 flatten")
+        if self.on_trend not in ("pause", "flatten", "follow"):
+            raise ConfigError("trend.on_trend 只能填 pause、flatten 或 follow")
         self.adx_thr = float(self.t.get("adx_threshold", 25))
         self.adx_exit = self.adx_thr - float(self.t.get("adx_exit_gap", 5))
         self.buf = float(self.r.get("stop_loss_buffer_pct", 2)) / 100
@@ -63,7 +63,7 @@ class GridEngine:
         self.session_block = None   # 回测里的美股休市规则：no_add / pause 时只允许减仓方向的成交（实盘走事件保护，不用它）           # 实盘把它设成不会重复的起点：plan.version = ver_base + version（回测不用，保持 0）
         self.fixed_ratio = None
         self.notes = []             # 最近一次建网格的说明
-        self.stats = {"rebuild": 0, "pause": 0, "flatten": 0, "rebias": 0}
+        self.stats = {"rebuild": 0, "pause": 0, "flatten": 0, "follow": 0, "rebias": 0}
         # 情绪倾向
         self.sent_on = bool(self.se.get("enabled", False))
         self.sent_mode = self.se.get("mode", "switch")
@@ -163,10 +163,10 @@ class GridEngine:
 
     def resume(self, price, funding_rate=0.0, ts=0):
         """趋势结束、回到震荡时调用。
-        价格还在原区间内：保留持仓，只把挂单按当前价格理顺（不产生市价单），返回 None；
-        价格已在区间外：以当前价格重建网格，返回目标持仓。"""
+        价格还在原区间内（且非顺势单边模式）：保留持仓，只把挂单按当前价格理顺（不产生市价单），返回 None；
+        价格已在区间外，或顺势单边模式切回中性：以当前价格重建网格，返回目标持仓。"""
         p = self.plan
-        if p and not self.flat_wait and p.levels[0] < price < p.levels[-1]:
+        if p and not self.flat_wait and self.on_trend != "follow" and p.levels[0] < price < p.levels[-1]:
             k = min(range(p.n + 1), key=lambda i: abs(p.levels[i] - price))
             self.slots = {i: "buy" for i in range(k)}
             self.slots.update({i: "sell" for i in range(k + 1, p.n + 1)})
@@ -175,6 +175,11 @@ class GridEngine:
 
     # ------------------------------------------------------------ 情绪
     def effective_direction(self):
+        if self.trend_on and self.on_trend == "follow" and self.direction == "neutral":
+            if self.regime == "up":
+                return "long"
+            if self.regime == "down":
+                return "short"
         if self.sent_on and self.sent_mode == "switch" and self.bias != "neutral" and self.direction == "neutral":
             return self.bias
         return self.direction
@@ -298,8 +303,15 @@ class GridEngine:
                 self.flat_wait = True
                 self.stats["flatten"] += 1
                 return "flatten"
+            if self.on_trend == "follow":
+                self.stats["follow"] += 1
+                return "follow"
             self.stats["pause"] += 1
             return "pause"
+        if old != "range" and self.regime != "range" and self.regime != old:
+            if self.on_trend == "follow":
+                self.stats["follow"] += 1
+                return "follow"
         if old != "range" and self.regime == "range":
             return "resume"
         return None
@@ -375,7 +387,8 @@ class GridEngine:
     def max_notional(self, price):
         """最坏情况最大持仓价值（粗略）。"""
         n = int(self.g.get("grid_count", 20))
-        if self.direction != "neutral" or (self.sent_on and self.sent_mode == "switch"):
+        if (self.direction != "neutral" or (self.sent_on and self.sent_mode == "switch")
+                or (self.trend_on and self.on_trend == "follow")):
             grids = n
         else:
             grids = n // 2 + int(self.fr.get("bias_grids", 2)) + (self.tilt_max if self.sent_on else 0)
@@ -406,8 +419,8 @@ class GridEngine:
         if self.take_profit:
             rs.append(f"盈利 {self.take_profit:g} USDT 止盈")
         lines.append("  风控：" + "；".join(rs))
-        lines.append(f"  趋势过滤：" + (f"开启（ADX ≥ {self.adx_thr:g} 视为趋势，"
-                                     f"{'暂停逆势加仓' if self.on_trend == 'pause' else '清仓观望'}）"
+        trend_cn = {"pause": "暂停逆势加仓", "flatten": "清仓观望", "follow": "顺势单边网格"}.get(self.on_trend, self.on_trend)
+        lines.append(f"  趋势过滤：" + (f"开启（ADX ≥ {self.adx_thr:g} 视为趋势，{trend_cn}）"
                                      if self.trend_on else "关闭"))
         if self.sent_on:
             sc = f"{self.sent_score:+.2f}" if self.sent_score is not None else "暂无"
